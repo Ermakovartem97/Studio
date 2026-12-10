@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Проекты, задачи, идеи и финансы веб-студии.">
+  <title>Студия — рабочее пространство</title>
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <button class="brand" data-route="overview" aria-label="Студия · Главная"><span class="brand-mark" aria-hidden="true"><i></i><i></i></span><span class="brand-name">Студия</span></button>
+    <details class="studio-switcher" id="studio-switcher">
+      <summary><span class="studio-switcher-name">Выбрать студию</span><span class="studio-switcher-arrow" aria-hidden="true"></span></summary>
+      <div class="studio-switcher-menu"><div class="studio-switcher-list"></div><button type="button" class="studio-switch-create" data-studio-create>＋ Создать студию</button></div>
+    </details>
+    <button class="button command-trigger" type="button" data-action="command" aria-label="Быстрый поиск" aria-keyshortcuts="Control+k Meta+k"><span class="search-glyph" aria-hidden="true"></span><span class="command-label">Поиск</span><kbd aria-hidden="true">Ctrl K</kbd></button>
+    <nav id="nav" aria-label="Рабочее пространство"></nav>
+    <button class="profile-shortcut" id="profile-shortcut" type="button" data-route="profile" aria-label="Личный кабинет">
+      <span class="profile-avatar" aria-hidden="true">Я</span><span class="profile-shortcut-copy"><strong>Личный кабинет</strong><small>Профиль и настройки</small></span>
+    </button>
+  </aside>
+  <div class="workspace">
+    <section class="widget-strip" aria-label="Верхняя полоса виджетов">
+      <div id="widget-items" class="widget-items"></div>
+      <details id="widget-picker" class="widget-picker">
+        <summary class="button widget-picker-trigger"><span aria-hidden="true">＋</span> Виджет</summary>
+        <div class="widget-picker-panel">
+          <div id="widget-options"></div>
+          <p id="widget-message" class="widget-message" role="status" hidden></p>
+        </div>
+      </details>
+    </section>
+    <header class="topbar">
+      <div id="crumb"></div>
+      <div class="top-actions">
+        <span id="save-status" role="status"></span>
+        <button id="module-links-shortcut" class="button quiet" type="button" aria-label="Настроить связи модуля" hidden>Связи</button>
+        <button class="button primary" type="button" data-action="quick"><span aria-hidden="true">＋</span> Создать</button>
+      </div>
+    </header>
+    <div id="studio-sync-note" class="studio-sync-note" role="status" hidden></div>
+    <main id="main"><p>Загружаю пространство…</p></main>
+  </div>
+  <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

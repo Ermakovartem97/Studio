@@ -1,0 +1,136 @@
+import { data, persist } from './store.js';
+import { $, badge, button, card, empty, esc, heading, main } from './ui.js';
+import { enabledModules, findModule, projectSections } from './modules.js';
+import { homePage, profilePage, renderProfileRail } from './profile.js';
+import { viewState } from '../workspace/state.js';
+import { closeBoardPanel } from '../workspace/actions.js';
+import { canManageStudio, canWork, lockStudioForm, studioAccess } from './studio-access.js';
+import { currentStudio, directoryError, selectedStudioId } from './studio-directory.js';
+import { moduleLinksPage } from './relation-panel.js';
+
+export function route() {
+  if (studioAccess.archived && studioAccess.role==='creator') return {page:'profile'};
+  const [page,id,requested] = location.hash.slice(1).split('/');
+  const tab=Object.hasOwn(projectSections(),requested) ? requested : 'map';
+  return {page:page || homePage(enabledModules()),id,tab};
+}
+
+export function contextFor(module) {
+  return {
+    root:main, navigate, refresh:render,
+    ui:{badge,button,card,empty,esc,heading},
+    read:()=>structuredClone(data.extensions?.[module.id] ?? null),
+    async save(value) {
+      // Commit extension data with the same revision check as core records.
+      const copy=JSON.parse(JSON.stringify(value));
+      const saved=await persist(draft=>{
+        draft.extensions ??= {};
+        draft.extensions[module.id]=copy;
+      });
+      if (saved) render();
+      return saved;
+    },
+  };
+}
+
+export function moduleAction(action, control) {
+  const mark=action.indexOf(':');
+  if (mark<1) return false;
+  const module=enabledModules().find(item=>item.id===action.slice(0,mark));
+  const key=action.slice(mark+1);
+  if (!module?.actions || !Object.hasOwn(module.actions,key)) return false;
+  module.actions[key](contextFor(module),control);
+  return true;
+}
+
+export function moduleSubmit(form) {
+  const module=enabledModules().find(item=>item.id===form.dataset.module);
+  if (!module?.submit) return false;
+  module.submit(contextFor(module),form);
+  return true;
+}
+
+export function refreshRail() {
+  const enabled=data && !studioAccess.archived ? enabledModules() : [];
+  const current=route();
+  const active=findModule(current.page==='module-settings'?current.id:current.page);
+  $('.brand').dataset.route=homePage(enabled);
+  renderProfileRail(route().page==='profile',Boolean(data && enabled.length));
+  const crumb=$('#crumb .crumb-root');
+  if (crumb) crumb.textContent=studioAccess.name || currentStudio()?.name || 'Студия';
+  $('.widget-strip').hidden=!studioAccess.role || studioAccess.archived;
+  $('[data-action="quick"]').hidden=current.page==='module-settings' || !canWork() || !data || !enabled.some(item=>item.create);
+  const settings=canManageStudio() && !studioAccess.archived;
+  const linkShortcut=$('#module-links-shortcut');
+  linkShortcut.hidden=!(settings && current.page!=='module-settings' && active?.records && enabled.includes(active));
+  if (linkShortcut.hidden) delete linkShortcut.dataset.route;
+  else linkShortcut.dataset.route='module-settings/'+active.id;
+  $('#nav').innerHTML=(enabled.length || settings ? `<div class="nav-caption"><span class="nav-label">Пространство</span>
+    ${settings?`<button type="button" class="nav-module-settings" data-route="profile/modules" aria-label="Настроить модули" title="Настроить модули"><span aria-hidden="true">⚙</span></button>`:''}</div>`:'') + enabled.map(item=>{
+    const count=item.count?.();
+    return `<button class="nav-btn" data-route="${esc(item.id)}" ${active===item?'aria-current="page"':''}><span class="ico" aria-hidden="true">${esc(item.icon)}</span>${esc(item.title)}${count===undefined?'':`<small>${esc(count)}</small>`}</button>`;
+  }).join('');
+}
+
+export function render() {
+  const current=route();
+  const enabled=enabledModules();
+  const module=findModule(current.page);
+  const profileActive=current.page==='profile';
+  const linksModule=current.page==='module-settings' && findModule(current.id);
+  const active=data && !profileActive ? module ? enabled.includes(module) ? module : undefined : enabled[0] : undefined;
+  const mapScroll=$('.service-map')?.scrollLeft || 0;
+  const taskResults=$('#task-results');
+  const taskScroll=taskResults && {left:taskResults.scrollLeft,top:taskResults.scrollTop};
+  const taskPageScroll=taskResults ? window.scrollY : null;
+
+  refreshRail();
+  const title=profileActive ? 'Личный кабинет' : linksModule?.title || active?.routeTitle?.(current) || module?.title || active?.title || 'Пространство';
+  $('#crumb').innerHTML=`<span class="crumb-root">${esc(studioAccess.name || currentStudio()?.name || 'Студия')}</span><span class="crumb-separator" aria-hidden="true">/</span><strong>${esc(title)}</strong>`;
+  main.innerHTML=profileActive ? profilePage(enabled,current.id)
+    : !selectedStudioId ? heading('Твои студии',directoryError || 'Создай студию, чтобы начать работу, или дождись приглашения.',
+      directoryError?'':'<button type="button" class="button primary" data-studio-create>Создать студию</button>')
+    : !studioAccess.role ? heading('Доступ к студии закрыт',studioAccess.error || 'Выбери другую студию или попроси создателя добавить email твоего аккаунта.')
+    : studioAccess.archived && studioAccess.role!=='creator' ? heading('Студия удалена','Восстановить её может создатель.')
+    : !data ? heading('Пространство недоступно','Не удалось загрузить данные студии.')
+    : current.page==='module-settings' ? canManageStudio() && linksModule?.records
+      ? moduleLinksPage(linksModule) : heading('Настройки модуля','Управление связями доступно создателю и администратору.')
+    : active ? active.render(contextFor(active),current)
+    : module ? heading(module.title,'Модуль выключен в настройках этой студии.',
+      canManageStudio()?'<button type="button" class="button" data-route="profile/modules">Настроить модули</button>':'')
+    : heading('Рабочее пространство','В этой студии пока нет включённых модулей.',
+      canManageStudio()?'<button type="button" class="button" data-route="profile/modules">Настроить модули</button>':'');
+
+  if (data && !profileActive) for (const item of enabled) item.afterRender?.(main,current);
+  main.querySelectorAll('form').forEach(lockStudioForm);
+  const serviceMap=$('.service-map');
+  if (serviceMap) serviceMap.scrollLeft=mapScroll;
+  const nextResults=$('#task-results');
+  if (nextResults && taskScroll) {
+    nextResults.scrollTo(taskScroll);
+    window.scrollTo({top:taskPageScroll});
+  }
+}
+
+export function go(path) {
+  if (location.hash === '#'+path) render();
+  else location.hash=path;
+}
+
+export function navigate(destination) {
+  closeBoardPanel();
+  if (destination.startsWith('ideas/') && route().page!=='ideas') viewState.ideaSearch='';
+  if (location.hash !== '#'+destination) {
+    viewState.financeService=null;
+    viewState.financeKind='';
+    viewState.financeView='result';
+  }
+  if (route().id !== destination.split('/')[1]) {
+    viewState.selectedService='';
+    viewState.scenario='base';
+    viewState.taskOwner='';
+    viewState.taskTag='';
+    viewState.taskPreset='';
+  }
+  go(destination);
+}

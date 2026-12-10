@@ -1,0 +1,273 @@
+import { $, esc, heading, main, options } from './ui.js';
+import { appearanceControls, avatarContent, avatarControls, encodeAvatar, profileAppearance } from './appearance.js';
+import { applyTheme } from './themes.js';
+import { canManageStudio, roleNames, studioAccess, teamPanel } from './studio-access.js';
+import { moduleSettingsPanel } from './module-settings.js';
+import { enabledModules } from './modules.js';
+
+const defaults={name:'',role:'',bio:'',accent:'violet',startPage:'',reduceMotion:false,searchShortcut:true,widgets:['date','clock']};
+
+let profile={...defaults};
+let revision=0;
+let ready=false;
+let loading=false;
+let pendingSave=Promise.resolve();
+let profilePanel='details';
+
+async function request(method, body) {
+  const response=await fetch('/api/profile',{
+    method, cache:'no-store',
+    ...(body ? {headers:{'Content-Type':'application/json'},body:JSON.stringify(body)} : {}),
+  });
+  const result=await response.json().catch(()=>({}));
+  if (!response.ok) throw new Error(result.message || 'Не удалось открыть личный кабинет.');
+  profile={...defaults,...result.profile};
+  revision=result.revision;
+  ready=true;
+}
+
+export async function loadProfile() {
+  if (loading) return;
+  loading=true;
+  try { await request('GET'); }
+  finally { loading=false; }
+}
+
+export function homePage(modules) {
+  const saved=profile.startPage;
+  return saved==='profile' || modules.some(module=>module.id===saved) ? saved : modules[0]?.id || 'profile';
+}
+
+export const searchShortcutEnabled = () => profile.searchShortcut;
+
+export const personalWidgets = () => [...profile.widgets];
+
+export function saveProfile(changes) {
+  const result=pendingSave.then(async()=>{
+    if (!ready) await loadProfile();
+    if (!ready) throw new Error('Профиль ещё загружается. Попробуй снова.');
+    await request('PUT',{revision,profile:{...profile,...changes}});
+  });
+  pendingSave=result.catch(()=>{});
+  return result;
+}
+
+export function renderProfileRail(active, searchable) {
+  const control=$('#profile-shortcut');
+  control.toggleAttribute('aria-current',active);
+  if (active) control.setAttribute('aria-current','page');
+  const name=profile.name || 'Личный кабинет';
+  const appearance=profileAppearance(profile);
+  control.setAttribute('aria-label','Личный кабинет'+(profile.name ? ' · '+profile.name : ''));
+  control.innerHTML=`<span class="profile-avatar" style="--avatar-color:${appearance.avatarColor}" aria-hidden="true">${avatarContent(appearance)}</span>
+    <span class="profile-shortcut-copy"><strong>${esc(name)}</strong><small>${esc(profile.role || 'Настройки аккаунта')}</small></span><span class="profile-chevron" aria-hidden="true"></span>`;
+  document.documentElement.toggleAttribute('data-reduce-motion',profile.reduceMotion);
+  applyTheme(appearance.theme);
+  const command=$('.command-trigger');
+  command.hidden=!searchable;
+  command.querySelector('kbd').hidden=!profile.searchShortcut;
+  if (profile.searchShortcut) command.setAttribute('aria-keyshortcuts','Control+k Meta+k');
+  else command.removeAttribute('aria-keyshortcuts');
+}
+
+function startPageOptions(modules,selected) {
+  const pages=Object.fromEntries(modules.map(module=>[module.id,module.title]));
+  pages.profile='Личный кабинет';
+  if (selected && !Object.hasOwn(pages,selected)) pages[selected]='Отключённый раздел';
+  return options(pages,selected,'Первый доступный раздел');
+}
+
+export function profilePage(modules,requestedPanel) {
+  if (!ready) return heading('Личный кабинет','')+`<section class="card profile-unavailable"><p>Не удалось загрузить личный кабинет.</p><button class="button" type="button" id="profile-retry">Повторить</button><p class="profile-error" role="alert" hidden></p></section>`;
+  const appearance=profileAppearance(profile);
+  if (requestedPanel==='modules' && canManageStudio()) profilePanel=requestedPanel;
+  const activePanel=studioAccess.archived?'team':!canManageStudio() && ['team','modules'].includes(profilePanel)?'details':profilePanel;
+  const hidden=panel=>panel===activePanel?'':'hidden';
+  const tab=(id,label,icon)=>`<button type="button" class="profile-nav-button" data-profile-panel="${id}" aria-controls="profile-${id}" aria-pressed="${id===activePanel}"><span class="profile-nav-icon ${icon}" aria-hidden="true"></span>${label}</button>`;
+  return `<form id="personal-profile" class="profile-screen">
+    <header class="profile-header"><h1>Личный кабинет</h1>${studioAccess.role?`<span class="pill">${roleNames[studioAccess.role]}</span>`:''}</header>
+    <div class="profile-layout">
+      <nav class="profile-nav" aria-label="Разделы личного кабинета">
+        ${studioAccess.archived?'':tab('details','Профиль','')+tab('appearance','Оформление','palette')+tab('settings','Настройки','sliders')}
+        ${canManageStudio()?tab('team','Команда',''):''}
+        ${canManageStudio() && !studioAccess.archived?tab('modules','Модули','sliders'):''}
+      </nav>
+      <div class="profile-editor">
+      <div class="profile-identity" data-cover="${appearance.cover}" style="--cover-color:${appearance.coverColor}" aria-label="Предпросмотр карточки">
+          <div class="profile-avatar profile-avatar-large" id="profile-preview-avatar" style="--avatar-color:${appearance.avatarColor}" aria-hidden="true">${avatarContent(appearance)}</div>
+          <div><h2 id="profile-preview-name">${esc(profile.name || 'Твоё имя')}</h2>
+          <p id="profile-preview-role" class="meta" ${profile.role?'':'hidden'}>${esc(profile.role)}</p>
+          <p id="profile-preview-bio" class="profile-bio" ${profile.bio?'':'hidden'}>${esc(profile.bio)}</p></div>
+      </div>
+      <section class="profile-panel" id="profile-details" aria-label="Профиль" ${hidden('details')}>
+        <div class="profile-fields">
+          ${avatarControls(appearance)}
+          <label class="profile-setting">Имя<input name="name" autocomplete="name" maxlength="60" placeholder="Как к тебе обращаться" value="${esc(profile.name)}"></label>
+          <label class="profile-setting">Роль<input name="role" autocomplete="organization-title" maxlength="80" placeholder="Например, разработчик" value="${esc(profile.role)}"></label>
+          <label class="profile-setting profile-text-setting">О себе<textarea name="bio" maxlength="280" rows="2" placeholder="Чем ты занимаешься в студии?">${esc(profile.bio)}</textarea></label>
+        </div>
+      </section>
+      <section class="profile-panel" id="profile-appearance" aria-label="Оформление" ${hidden('appearance')}>${appearanceControls(appearance)}</section>
+      <section class="profile-panel" id="profile-settings" aria-labelledby="profile-settings-title" ${hidden('settings')}>
+        <h2 id="profile-settings-title">Настройки пространства</h2>
+        <label class="profile-setting">Стартовая страница<select name="startPage">${startPageOptions(modules,profile.startPage)}</select></label>
+        <label class="profile-setting profile-toggle"><span>Горячая клавиша поиска <small>Ctrl / ⌘ + K</small></span><input type="checkbox" role="switch" name="searchShortcut" ${profile.searchShortcut?'checked':''}></label>
+        <label class="profile-setting profile-toggle"><span>Уменьшить анимацию</span><input type="checkbox" role="switch" name="reduceMotion" ${profile.reduceMotion?'checked':''}></label>
+      </section>
+      ${canManageStudio()?`<section class="profile-panel" id="profile-team" aria-label="Команда" ${hidden('team')}>${teamPanel()}</section>`:''}
+      ${canManageStudio() && !studioAccess.archived?`<section class="profile-panel" id="profile-modules" aria-label="Модули" ${hidden('modules')}>${moduleSettingsPanel()}</section>`:''}
+      <div class="profile-footer"><p class="profile-message" role="status"></p><p class="profile-error" role="alert" hidden></p><button type="submit" class="button primary">Сохранить</button></div>
+      </div>
+    </div>
+  </form>`;
+}
+
+function readForm(form) {
+  const fields=new FormData(form);
+  return {
+    name:fields.get('name').trim(),role:fields.get('role').trim(),bio:fields.get('bio').trim(),
+    avatar:fields.get('avatar'),avatarPhoto:fields.get('avatarPhoto'),avatarColor:fields.get('avatarColor'),
+    cover:fields.get('cover'),coverColor:fields.get('coverColor'),theme:fields.get('theme'),startPage:fields.get('startPage'),
+    reduceMotion:fields.has('reduceMotion'),searchShortcut:fields.has('searchShortcut'),
+  };
+}
+
+function showError(form,error) {
+  const message=form.querySelector('.profile-error');
+  message.textContent=error.message;
+  message.hidden=false;
+}
+
+function updateProfilePreview(form) {
+  const draft=readForm(form);
+  for (const picker of form.querySelectorAll('[data-color-picker]')) {
+    const key=picker.dataset.colorPicker;
+    if (form.elements[key].validity.valid) picker.value=draft[key];
+    else draft[key]=picker.value;
+  }
+  const value=profileAppearance(draft);
+  form.querySelector('#profile-preview-name').textContent=value.name || 'Твоё имя';
+  const avatar=form.querySelector('#profile-preview-avatar');
+  const content=avatarContent(value);
+  if (avatar.innerHTML!==content) avatar.innerHTML=content;
+  avatar.style.setProperty('--avatar-color',value.avatarColor);
+  const identity=form.querySelector('.profile-identity');
+  identity.dataset.cover=value.cover;
+  identity.style.setProperty('--cover-color',value.coverColor);
+  for (const swatch of form.querySelectorAll('.cover-swatch')) swatch.style.setProperty('--cover-color',value.coverColor);
+  for (const key of ['role','bio']) {
+    const preview=form.querySelector('#profile-preview-'+key);
+    preview.textContent=value[key];
+    preview.hidden=!value[key];
+  }
+  form.querySelector('.profile-message').textContent='Есть несохранённые изменения';
+  form.querySelector('.profile-error').hidden=true;
+}
+
+function setPhoto(form,photo) {
+  form.elements.avatarPhoto.value=photo;
+  const option=form.querySelector('.avatar-personal');
+  option.hidden=!photo;
+  if (photo) option.querySelector('img').src=photo;
+  else option.querySelector('img').removeAttribute('src');
+  form.querySelector('[data-avatar-remove]').hidden=!photo;
+  const selection=photo ? 'photo' : form.elements.avatar.value==='photo' ? 'initials' : form.elements.avatar.value;
+  form.elements.avatar.value=selection;
+  updateProfilePreview(form);
+}
+
+function showProfilePanel(form,panel) {
+  profilePanel=panel;
+  if (panel==='modules' || location.hash==='#profile/modules') {
+    history.replaceState(null,'',panel==='modules'?'#profile/modules':'#profile');
+  }
+  if (panel==='settings') {
+    const select=form.elements.startPage;
+    select.innerHTML=startPageOptions(enabledModules(),select.value);
+  }
+  for (const control of form.querySelectorAll('[data-profile-panel]')) {
+    const selected=control.dataset.profilePanel===panel;
+    control.setAttribute('aria-pressed',String(selected));
+    form.querySelector('#'+control.getAttribute('aria-controls')).hidden=!selected;
+  }
+}
+
+export function bindProfile({refresh,renderRail}) {
+  main.addEventListener('input',event=>{
+    const input=event.target;
+    const form=input.form;
+    if (form?.id!=='personal-profile' || input.matches('[data-avatar-file]') || input.closest('#profile-team,#profile-modules')) return;
+    if (input.dataset.colorPicker) form.elements[input.dataset.colorPicker].value=input.value.toUpperCase();
+    updateProfilePreview(form);
+  });
+
+  main.addEventListener('change',async event=>{
+    const input=event.target;
+    if (!input.matches('[data-avatar-file]') || !input.files.length) return;
+    const form=input.form;
+    if (form.getAttribute('aria-busy')==='true') return;
+    const submit=form.querySelector('button[type="submit"]');
+    input.disabled=submit.disabled=true;
+    form.setAttribute('aria-busy','true');
+    try { setPhoto(form,await encodeAvatar(input.files[0])); }
+    catch (error) { showError(form,error); }
+    finally {
+      input.value='';
+      input.disabled=submit.disabled=false;
+      form.removeAttribute('aria-busy');
+    }
+  });
+
+  main.addEventListener('invalid',event=>{
+    const field=event.target;
+    if (field.matches('#profile-appearance .appearance-hex')) showProfilePanel(field.form,'appearance');
+  },true);
+
+  main.addEventListener('submit',async event=>{
+    const form=event.target;
+    if (form.id!=='personal-profile') return;
+    event.preventDefault();
+    if (form.getAttribute('aria-busy')==='true') return;
+    const value=readForm(form);
+    const submit=form.querySelector('button[type="submit"]');
+    form.setAttribute('aria-busy','true');
+    submit.disabled=true;
+    form.querySelector('.profile-error').hidden=true;
+    form.querySelector('.profile-message').textContent='Сохранение…';
+    try {
+      await saveProfile(value);
+      renderRail();
+      const clean=JSON.stringify(readForm(form))===JSON.stringify(value);
+      if (clean) delete form.dataset.studioDraft;
+      form.querySelector('.profile-message').textContent=clean ? 'Сохранено' : 'Есть несохранённые изменения';
+    } catch (error) {
+      form.querySelector('.profile-message').textContent='';
+      showError(form,error);
+    } finally {
+      form.removeAttribute('aria-busy');
+      submit.disabled=false;
+    }
+  });
+
+  main.addEventListener('click',async event=>{
+    const removeAvatar=event.target.closest('[data-avatar-remove]');
+    if (removeAvatar) {
+      const form=removeAvatar.form;
+      if (form.getAttribute('aria-busy')==='true') return;
+      setPhoto(form,'');
+      form.querySelector('[data-avatar-file]').focus();
+      return;
+    }
+    const tab=event.target.closest('[data-profile-panel]');
+    if (tab) {
+      showProfilePanel(tab.form,tab.dataset.profilePanel);
+      return;
+    }
+    const retry=event.target.closest('#profile-retry');
+    if (!retry || loading) return;
+    retry.disabled=true;
+    try { await loadProfile(); refresh(); }
+    catch (error) { showError(retry.parentElement,error); }
+    finally { retry.disabled=false; }
+  });
+}

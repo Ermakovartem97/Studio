@@ -1,0 +1,9 @@
+import overview from '../modules/overview.js';
+import projects from '../modules/projects.js';
+import tasks from '../modules/tasks.js';
+import ideas from '../modules/ideas.js';
+import finance from '../modules/finance.js';
+import notes from '../modules/notes.example.js';
+
+// Add a module here. Set enabled: false to disable a built-in without losing its data.
+export const modules = [overview, projects, tasks, ideas, finance, notes];

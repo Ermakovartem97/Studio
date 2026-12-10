@@ -1,0 +1,9 @@
+dist/
+*.sqlite*
+*.db
+*.db-*
+.env
+.env.*
+!.env.example
+.openai/
+node_modules/

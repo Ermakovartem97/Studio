@@ -1,0 +1,30 @@
+import { month } from '../core/ui.js';
+
+export const viewState = {
+  chosenMonth: month(),
+  projectFilter: '',
+  taskFilter: '',
+  taskOwner: '',
+  selectedService: '',
+  scenario: 'base',
+  modelStart: month(),
+  financeProject: undefined,
+  financeService: null,
+  financeKind: '',
+  chartAnchor: undefined,
+  financeView: 'result',
+  ideaSearch: '',
+  selectedIdea: '',
+  taskSearch: '',
+  taskType: '',
+  taskPriority: '',
+  taskTag: '',
+  hideCompleted: false,
+  taskView: 'board',
+  boardPanel: '',
+  compactCards: false,
+  taskCardDescription: false,
+  taskCardTags: true,
+  taskCardDue: true,
+  taskPreset: ''
+};

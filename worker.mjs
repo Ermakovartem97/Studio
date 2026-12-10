@@ -1,0 +1,173 @@
+const headers = {
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'; base-uri 'none'; form-action 'self'",
+};
+
+function json(data, status = 200) {
+  return Response.json(data, { status, headers });
+}
+
+function validAvatarPhoto(value) {
+  if (value==='' || value===undefined) return true;
+  if (typeof value!=='string' || value.length>220000) return false;
+  const image=/^data:image\/(webp|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+  if (!image || image[2].length%4!==0) return false;
+  const signature=atob(image[2].slice(0,16));
+  return image[1]==='webp' ? signature.startsWith('RIFF') && signature.slice(8,12)==='WEBP'
+    : signature.startsWith('\xff\xd8\xff');
+}
+
+async function personalProfile(request, db, userId) {
+  if (request.method === 'GET') {
+    const row = await db.prepare('SELECT revision, payload FROM personal_profiles WHERE user_id = ?').bind(userId).first();
+    return json(row ? { revision: row.revision, profile: JSON.parse(row.payload) } : { revision: 0, profile: null });
+  }
+
+  const body = await request.text();
+  if (body.length > 230000) return json({ message: 'Данные профиля слишком длинные.' }, 413);
+  let input;
+  try { input = JSON.parse(body); } catch { return json({ message: 'Неверный формат профиля.' }, 400); }
+  const { revision, profile } = input ?? {};
+  if (!Number.isSafeInteger(revision) || revision < 0 || !profile ||
+      ![['name',60],['role',80],['bio',280]].every(([key,max])=>typeof profile[key]==='string' && profile[key].length<=max) ||
+      !['violet','mint','amber','rose'].includes(profile.accent) ||
+      typeof profile.startPage!=='string' || !/^(?:[a-z][a-z0-9-]{0,47})?$/.test(profile.startPage) ||
+      typeof profile.reduceMotion!=='boolean' || typeof profile.searchShortcut!=='boolean' ||
+      !['avatar','cover','theme'].every(key=>profile[key]===undefined || typeof profile[key]==='string' && /^[a-z][a-z0-9-]{0,31}$/.test(profile[key])) ||
+      !['avatarColor','coverColor'].every(key=>profile[key]===undefined || typeof profile[key]==='string' && /^#[0-9a-f]{6}$/i.test(profile[key])) ||
+      !validAvatarPhoto(profile.avatarPhoto) || (profile.avatar==='photo' && !profile.avatarPhoto) ||
+      (profile.widgets!==undefined && (!Array.isArray(profile.widgets) || profile.widgets.length>8 ||
+        new Set(profile.widgets).size!==profile.widgets.length || !profile.widgets.every(id=>typeof id==='string' && /^[a-z][a-z0-9-]{0,31}$/.test(id))))) {
+    return json({ message: 'Проверь поля и настройки профиля.' }, 400);
+  }
+  const {name,role,bio,accent,startPage,reduceMotion,searchShortcut,widgets,avatar,avatarPhoto,avatarColor,cover,coverColor,theme} = profile;
+  const saved = {name:name.trim(),role:role.trim(),bio:bio.trim(),accent,startPage,reduceMotion,searchShortcut,widgets,avatar,avatarPhoto,avatarColor,cover,coverColor,theme};
+  const payload = JSON.stringify(saved);
+  const result = revision === 0
+    ? await db.prepare('INSERT OR IGNORE INTO personal_profiles VALUES (?, 1, ?)').bind(userId,payload).run()
+    : await db.prepare('UPDATE personal_profiles SET revision = revision + 1, payload = json_patch(payload, ?) WHERE user_id = ? AND revision = ?').bind(payload,userId,revision).run();
+  if (!result.meta.changes) return json({ message: 'Профиль обновили в другой вкладке. Перезагрузи страницу и повтори сохранение.' }, 409);
+  return json({ revision: revision + 1, profile:saved });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const userId = request.headers.get('oai-authenticated-user-id');
+    if (!userId) {
+      return json({ message: 'Войди, чтобы открыть рабочее пространство.' }, 401);
+    }
+
+    if (!['/api/workspace','/api/profile','/api/health','/api/access','/api/studios'].includes(url.pathname)) {
+      const asset = Object.hasOwn(assets, url.pathname) && assets[url.pathname];
+      if (!asset || !['HEAD', 'GET'].includes(request.method)) return new Response(null, { status: 404 });
+      return new Response(request.method === 'HEAD' ? null : asset[1], {
+        headers: { ...headers, 'Content-Type': asset[0] + '; charset=utf-8' },
+      });
+    }
+
+    try {
+      const db = env.DB;
+      const email=normalizeStudioEmail(request.headers.get('oai-authenticated-user-email'));
+      const initialCreator=normalizeStudioEmail(env.STUDIO_CREATOR_EMAIL);
+      if (!email) return json({message:'Не удалось определить email аккаунта.'},401);
+      if (request.method !== 'GET') {
+        if (request.method !== 'PUT') return json({ message: 'Метод недоступен.' }, 405);
+        if (request.headers.get('Origin') && request.headers.get('Origin') !== url.origin) {
+          return json({ message: 'Запрос с другого сайта.' }, 403);
+        }
+        if (!request.headers.get('Content-Type')?.startsWith('application/json')) {
+          return json({ message: 'Ожидался JSON.' }, 415);
+        }
+      }
+      if (url.pathname==='/api/profile') return await personalProfile(request,db,userId);
+      if (url.pathname==='/api/studios') {
+        if (request.method==='GET') return await listStudios(db,email,initialCreator);
+        const body=await request.text();
+        if (body.length>8192) return json({message:'Слишком длинный запрос.'},413);
+        let value;
+        try { value=JSON.parse(body); } catch { return json({message:'Неверный формат данных.'},400); }
+        return await createStudio(db,email,value);
+      }
+      const studioId=url.searchParams.get('studio') ?? initialStudioId;
+      const access=await getStudioAccess(db,studioId,email,initialCreator);
+      if (url.pathname === '/api/access') {
+        if (request.method==='GET') return await studioAccessResponse(db,access,email);
+        if (!studioManagers.has(access.role)) return json({message:'Управлять доступом может создатель или администратор.'},403);
+        const body=await request.text();
+        if (body.length>8192) return json({message:'Слишком длинный запрос.'},413);
+        let change;
+        try { change=JSON.parse(body); } catch { return json({message:'Неверный формат данных.'},400); }
+        const rejected=await changeStudioAccess(db,access,email,change,initialCreator);
+        return rejected ?? await studioAccessResponse(db,await getStudioAccess(db,studioId,email,initialCreator),email);
+      }
+      if (!access.role) return json({message:'Попроси создателя студии добавить email твоего аккаунта.'},403);
+      if (access.archived) {
+        return json({message:'Студия удалена.'},410);
+      }
+      if (request.method==='PUT' && access.role==='viewer') return json({message:'У тебя доступ только на просмотр.'},403);
+      if (url.pathname === '/api/health') {
+        if (request.method !== 'GET') return json({message:'Метод недоступен.'},405);
+        await db.prepare('SELECT revision FROM studio_workspaces WHERE studio_id = ?').bind(studioId).first();
+        return json({status:'ok'});
+      }
+      if (request.method === 'GET') {
+        const since=url.searchParams.get('since');
+        const row = await db.prepare(`SELECT revision,
+          CASE WHEN CAST(revision AS TEXT) = ? THEN NULL ELSE payload END AS payload
+          FROM studio_workspaces WHERE studio_id = ?`).bind(since,studioId).first();
+        if (since!==null && since===String(row?.revision ?? 0)) return json({revision:row?.revision ?? 0,unchanged:true});
+        return json(row ? { revision: row.revision, data: JSON.parse(row.payload) } : { revision: 0, data: null });
+      }
+      const body = await request.text();
+      if (body.length > 1000000) return json({ message: 'Достигнут лимит данных рабочего пространства.' }, 413);
+      let input;
+      try { input = JSON.parse(body); } catch { return json({ message: 'Неверный формат данных.' }, 400); }
+      const { revision, data, scope } = input ?? {};
+      if (!Number.isSafeInteger(revision) || revision < 0 ||
+          !['projects', 'tasks', 'ideas', 'transactions', 'services'].every(key => Array.isArray(data?.[key])) ||
+          !data.models || typeof data.models !== 'object' || Array.isArray(data.models) || !validRelationData(data)) {
+        return json({ message: 'Неверный формат данных.' }, 400);
+      }
+      if (scope!==undefined && (!Array.isArray(scope) || scope.length>80 ||
+        !scope.every(id=>typeof id==='string' && /^[a-z][a-z0-9-]{0,47}$/.test(id)))) {
+        return json({message:'Неверный список модулей.'},400);
+      }
+      const prior=await db.prepare('SELECT revision, payload FROM studio_workspaces WHERE studio_id = ?').bind(studioId).first();
+      const previous=prior ? JSON.parse(prior.payload) : {demo:studioId===initialStudioId};
+      if (access.role!=='creator') {
+        if (access.role==='member' && memberChangedStructure(previous,data)) return json({message:'Настройки пространства меняет создатель или администратор.'},403);
+        if (previous.demo!==data.demo) return json({message:'Очистить всё пространство может только создатель.'},403);
+      }
+      // The first demo save includes all sample records. Later saves can also be checked against stored data.
+      const changed=prior ? changedWorkspaceModules(previous,data) : [];
+      const scopes=[...new Set([...(scope ?? []),...changed])];
+      const unavailable=access.hiddenModules.filter(id=>scopes.includes(id));
+      const moduleUnavailable=ids=>json({code:'module_disabled',modules:ids,
+        message:'Один из нужных модулей выключен. Изменения остались в открытой вкладке.'},409);
+      if (unavailable.length) return moduleUnavailable(unavailable);
+      if (scope===undefined && access.hiddenModules.length) {
+        return json({code:'module_settings_changed',message:'Настройки модулей изменились. Скопируй черновик и обнови вкладку.'},409);
+      }
+      const payload = JSON.stringify(data);
+      const allowed=studioWriteParams(access,email,initialCreator);
+      const activeModules=[studioId,scope===undefined?1:0,JSON.stringify(scopes)];
+      const result = revision === 0
+        ? await db.prepare(`INSERT OR IGNORE INTO studio_workspaces SELECT ?, 1, ? WHERE ${studioWriteAllowed} AND ${workspaceModulesAllowed}`).bind(studioId,payload,...allowed,...activeModules).run()
+        : await db.prepare(`UPDATE studio_workspaces SET revision = revision + 1, payload = ? WHERE studio_id = ? AND revision = ? AND ${studioWriteAllowed} AND ${workspaceModulesAllowed}`).bind(payload,studioId,revision,...allowed,...activeModules).run();
+      if (!result.meta.changes) {
+        const latest=await getStudioAccess(db,studioId,email,initialCreator);
+        if (!latest.role || latest.role==='viewer' || latest.archived) return json({message:'Доступ к редактированию изменился.'},403);
+        const blocked=latest.hiddenModules.filter(id=>scope===undefined || scopes.includes(id));
+        if (blocked.length) return moduleUnavailable(blocked);
+        return json({code:'workspace_conflict',message:'Данные изменились в другой сессии. Черновик остался в этой вкладке.'},409);
+      }
+      return json({ revision: revision + 1 });
+    } catch (error) {
+      console.error(error);
+      return json({ message: 'Хранилище временно недоступно.' }, 503);
+    }
+  },
+};

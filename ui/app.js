@@ -1,0 +1,36 @@
+import { configureWorkspace, syncWorkspace } from './core/store.js';
+import { refreshRail, render } from './core/navigation.js';
+import { bindProfile, loadProfile } from './core/profile.js';
+import { bindWidgets, renderWidgets } from './core/widgets.js';
+import { bindStudioTeam, loadStudioAccess, studioAccess } from './core/studio-access.js';
+import { bindStudioDirectory, loadStudioDirectory, selectedStudioId } from './core/studio-directory.js';
+import { main } from './core/ui.js';
+import { demo } from './workspace/demo.js';
+import { assignTaskNumbers } from './modules/tasks.js';
+import { bindRecordLinks } from './core/relation-panel.js';
+import { prepareRecordLinks } from './core/relations.js';
+import { bindModuleSettings } from './core/module-settings.js';
+import { bindStudioSync, confirmDraftNavigation } from './core/studio-sync.js';
+
+import './workspace/actions.js';
+
+import './core/command.js';
+
+bindProfile({refresh:()=>{ render(); renderWidgets(); },renderRail:refreshRail});
+bindStudioTeam(main,refreshRail);
+bindModuleSettings(main,refreshRail);
+bindRecordLinks();
+await Promise.allSettled([loadStudioDirectory(),loadProfile()]);
+bindStudioDirectory();
+if (selectedStudioId) await loadStudioAccess();
+const seed=selectedStudioId==='main' ? demo : ()=>({projects:[],ideas:[],tasks:[],transactions:[],services:[],models:{},demo:false});
+configureWorkspace(seed,state=>{ assignTaskNumbers(state); prepareRecordLinks(state); });
+if (studioAccess.role && !studioAccess.archived) {
+  await syncWorkspace().catch(()=>{});
+}
+bindWidgets();
+bindStudioSync(selectedStudioId,{render,refreshRail,renderWidgets});
+window.addEventListener('hashchange',event=>{
+  if (confirmDraftNavigation(event)) render();
+});
+render();

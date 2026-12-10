@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Студия · Брендбук</title>
+  <style>
+    :root { color-scheme:dark; font-family:Inter,system-ui,sans-serif; background:#111215; color:#f0f0f3; font-synthesis:none }
+    * { box-sizing:border-box }
+    body { margin:0 }
+    main { max-width:1100px; margin:auto; padding:48px 24px 64px }
+    h1,h2,h3,p { margin:0 }
+    h1 { margin-top:24px; font-size:clamp(2.4rem,8vw,5.25rem); letter-spacing:-.07em; line-height:1 }
+    h2 { font-size:1.55rem; margin-bottom:13px; letter-spacing:-.035em }
+    h3 { font-size:1.05rem }
+    p { line-height:1.6 }
+    a { color:#c7c5f8 }
+    .intro { padding:33px 0 42px; border-bottom:1px solid #2d2f36 }
+    .brand { display:flex; align-items:center; gap:9px; font-size:1.13rem; font-weight:680; letter-spacing:-.035em }
+    .mark { position:relative; flex:none; width:27px; height:27px; border-radius:8px; background:#cac8fa }
+    .mark i { position:absolute; left:6px; top:7px; width:9px; height:13px; border:1.5px solid #26243d; border-radius:6px; transform:rotate(25deg) }
+    .mark i+i { left:12px; background:#26243d }
+    .intro p { max-width:530px; margin-top:12px; color:#a0a2b0; font-size:1.03rem }
+    section { margin-top:34px }
+    .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px }
+    .sample { padding:14px; border:1px solid var(--border); border-radius:10px; background:var(--base); color:var(--ink) }
+    .standard { --base:#191a1e; --rail:#111215; --surface:#1d1e23; --border:#2d2f36; --accent:#c7c5f8; --ink:#f0f0f3; --mute:#a0a2b0 }
+    .terminal { --base:#131d13; --rail:#0c140d; --surface:#17241a; --border:#395840; --accent:#a7f3aa; --ink:#dcf7de; --mute:#9ebb9e }
+    .sample p { margin:5px 0 14px; font-size:.88rem; color:var(--mute) }
+    .screen { display:grid; grid-template-columns:minmax(74px,.35fr) minmax(0,1fr); min-height:148px; padding:4px; background:var(--rail); border:1px solid var(--border); border-radius:7px; font-size:.72rem }
+    .terminal .screen { margin:4px; border-radius:4px; box-shadow:0 0 0 3px #252b22,0 0 0 4px #4a5943; font-family:"Cascadia Mono",Consolas,monospace }
+    .rail { display:flex; flex-direction:column; gap:5px; align-items:flex-start; padding:5px; color:var(--mute) }
+    .avatar { display:grid; place-items:center; width:23px; height:23px; margin-top:auto; border:1px solid var(--border); border-radius:50%; background:var(--surface); color:var(--accent) }
+    .nav-active { padding:3px 4px; border:1px solid var(--border); background:var(--surface); color:var(--ink) }
+    .terminal .nav-active { box-shadow:inset 2px 0 var(--accent) }
+    .desk { min-width:0; border:1px solid var(--border); border-radius:4px; background:var(--base) }
+    .toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px; padding:5px 6px; border-bottom:1px solid var(--border) }
+    .terminal .toolbar { background:repeating-linear-gradient(0deg,#c7ffbe0c 0 1px,transparent 1px 4px) }
+    .toggle { padding:2px 3px; border:1px solid var(--border); border-bottom-color:var(--accent); color:var(--accent) }
+    .issue { margin:8px; padding:6px; border:1px solid var(--border); border-radius:4px; background:var(--surface); overflow-wrap:anywhere }
+    .issue small { display:block; margin-top:3px; color:var(--mute) }
+    .swatches { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin:15px 0 0 }
+    .swatches div { min-width:0 }
+    .swatches dt { border-top:12px solid var(--chip); padding-top:4px; font-size:.7rem; color:var(--mute); overflow-wrap:anywhere }
+    .swatches dd { margin:2px 0 0; font: .67rem Consolas,monospace; color:var(--ink) }
+    .rules { margin:0; padding-left:19px; line-height:1.62; color:#d3d4dc }
+    .rules li+li { margin-top:6px }
+    .type { padding:14px; border:1px solid #2d2f36; border-radius:9px; background:#191a1e }
+    .type p { margin-top:5px; color:#a0a2b0; font-size:.88rem }
+    .mono { font-family:"Cascadia Mono","IBM Plex Mono",Consolas,monospace; color:#a7f3aa }
+    footer { margin-top:36px; border-top:1px solid #2d2f36; padding-top:14px; color:#a0a2b0; font-size:.85rem }
+    @media(max-width:680px) { main { padding:20px 15px 32px } .intro { padding:17px 0 25px } .grid { grid-template-columns:1fr } section { margin-top:24px } }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="intro">
+      <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i></span>Студия</div>
+      <h1>Брендбук</h1>
+      <p>Рабочее пространство студии. Знак из двух пересекающихся форм обозначает совместную работу и читается на маленьких размерах.</p>
+    </header>
+    <section aria-labelledby="themes">
+      <h2 id="themes">Палитры и оформление</h2>
+      <div class="grid">
+        <article class="sample standard">
+          <h3>Стандартная</h3><p>Графитовая основа, тонкие границы и сиреневый акцент у активных действий.</p>
+          <div class="screen" aria-label="Пример стандартной темы">
+            <div class="rail"><strong>Студия</strong><span>Проекты</span><span class="nav-active">Задачи</span><span class="avatar">Д</span></div>
+            <div class="desk"><div class="toolbar"><span>Студия / Задачи</span><span>Создать</span></div><div class="issue"><b>Проверить оплату</b><small>Д-1 · В работе</small></div></div>
+          </div>
+          <dl class="swatches"><div><dt style="--chip:#191a1e">Фон</dt><dd>#191A1E</dd></div><div><dt style="--chip:#2d2f36">Граница</dt><dd>#2D2F36</dd></div><div><dt style="--chip:#f0f0f3">Текст</dt><dd>#F0F0F3</dd></div><div><dt style="--chip:#c7c5f8">Акцент</dt><dd>#C7C5F8</dd></div></dl>
+        </article>
+        <article class="sample terminal">
+          <h3>Зелёный терминал</h3><p>Рамка дисплея, утопленные переключатели и статичная текстура ЭЛТ. Чистый режим убирает текстуру.</p>
+          <div class="screen" aria-label="Пример темы терминала">
+            <div class="rail"><strong>Студия</strong><span>Проекты</span><span class="nav-active">Задачи</span><span class="avatar">Д</span></div>
+            <div class="desk"><div class="toolbar"><span>Задачи</span><span class="toggle">Чистый / ЭЛТ</span></div><div class="issue"><b>Проверить оплату</b><small>Д-1 · В работе</small></div></div>
+          </div>
+          <dl class="swatches"><div><dt style="--chip:#131d13">Фон</dt><dd>#131D13</dd></div><div><dt style="--chip:#395840">Граница</dt><dd>#395840</dd></div><div><dt style="--chip:#dcf7de">Текст</dt><dd>#DCF7DE</dd></div><div><dt style="--chip:#a7f3aa">Акцент</dt><dd>#A7F3AA</dd></div></dl>
+        </article>
+      </div>
+    </section>
+    <section aria-labelledby="type">
+      <h2 id="type">Типографика</h2>
+      <div class="grid"><div class="type"><h3>Inter / системный гротеск</h3><p>Основная тема. Названия разделов крупнее текста карточек. Вторичные подписи тише, но читаются на фоне.</p></div><div class="type"><h3 class="mono">Cascadia Mono / моноширинный</h3><p>Тема терминала. Номера задач, время и значения удобно сравнивать благодаря ровной ширине символов.</p></div></div>
+    </section>
+    <section aria-labelledby="components">
+      <h2 id="components">Компоненты и тон</h2>
+      <ul class="rules">
+        <li>Аватар круглый в карточке профиля и навигации. Фото обрезается по центру, на месте фото можно показать символ или инициалы.</li>
+        <li>Один главный акцент на экран. Текст и форма отмечают этапы, переключатели и ошибки вместе с цветом.</li>
+        <li>Формы используют компактные ряды. В карточке идеи название, этап, описание и свойства читаются сверху вниз.</li>
+        <li>Текст короткий и на «ты». Кнопка описывает действие, например «Создать проект» или «Отложить».</li>
+        <li>Проверяй фокус с клавиатуры, контраст подписей и узкий экран. Декор терминала остаётся неподвижным.</li>
+      </ul>
+    </section>
+    <footer>Исходники оформления находятся в <code>ui/app.css</code> и <code>ui/themes/</code>. Референс приборного корпуса и регулятора — <a href="https://gear.bethesda.net/blogs/news/fallout-series-pip-boy-die-cast-replica">Pip-Boy у Bethesda</a>.</footer>
+  </main>
+</body>
+</html>

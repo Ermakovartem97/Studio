@@ -1,0 +1,113 @@
+const assignableStudioRoles=new Set(['admin','member','viewer']);
+const workFields=new Set(['projects','ideas','tasks','transactions','services','models','nextTaskNumber','extensions','recordLinks']);
+const studioManagers=new Set(['creator','admin']);
+const initialStudioId='main';
+const studioUuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+const normalizeStudioEmail = value => typeof value==='string' ? value.trim().toLowerCase() : '';
+const studioName = value => typeof value==='string' ? value.trim() : '';
+
+async function listStudios(db,email,initialCreator) {
+  const {results}=await db.prepare(`SELECT s.id, s.name, s.archived,
+    CASE WHEN COALESCE(s.creator_email, ?) = ? THEN 'creator' ELSE m.role END AS role
+    FROM studios s LEFT JOIN studio_members m ON m.studio_id = s.id AND m.email = ?
+    WHERE COALESCE(s.creator_email, ?) = ? OR (s.archived = 0 AND m.role IS NOT NULL)
+    ORDER BY s.archived, s.name COLLATE NOCASE, s.id`).bind(initialCreator,email,email,initialCreator,email).all();
+  return json({studios:results.map(studio=>({...studio,archived:Boolean(studio.archived)}))});
+}
+
+async function createStudio(db,email,value) {
+  const id=typeof value?.id==='string' ? value.id : '';
+  const name=studioName(value?.name);
+  if (!studioUuid.test(id) || !name || name.length>80) return json({message:'Укажи название студии до 80 символов.'},400);
+  await db.prepare('INSERT OR IGNORE INTO studios (id, name, creator_email) VALUES (?, ?, ?)').bind(id,name,email).run();
+  const registered=await db.prepare('SELECT id, name FROM studios WHERE id = ? AND creator_email = ?').bind(id,email).first();
+  return registered ? json({studio:registered}) : json({message:'Не удалось создать студию. Открой форму заново.'},409);
+}
+
+async function getStudioAccess(db,id,email,initialCreator) {
+  const row=await db.prepare(`SELECT s.id, s.name, s.archived, s.hidden_modules, s.module_order, COALESCE(s.creator_email, ?) AS creator, m.role
+    FROM studios s LEFT JOIN studio_members m ON m.studio_id = s.id AND m.email = ? WHERE s.id = ?`).bind(initialCreator,email,id).first();
+  if (!row) return {role:null};
+  const role=row.creator===email ? 'creator' : row.role;
+  if (!role) return {role:null};
+  return {id:row.id,name:row.name,role,creator:row.creator,archived:Boolean(row.archived),
+    hiddenModules:JSON.parse(row.hidden_modules),moduleOrder:JSON.parse(row.module_order)};
+}
+
+async function studioAccessResponse(db,access,email) {
+  const {creator,...result}=access;
+  if (studioManagers.has(access.role) && !access.archived) {
+    const {results}=await db.prepare('SELECT email, role FROM studio_members WHERE studio_id = ? ORDER BY email').bind(access.id).all();
+    result.members=[{email:creator,role:'creator',self:email===creator},...results.map(member=>({...member,self:member.email===email}))];
+  }
+  return json(result);
+}
+
+// Recheck the actor and the same studio at the point of mutation.
+const studioWriteAllowed=`EXISTS (SELECT 1 FROM studios s WHERE s.id = ? AND s.archived = 0 AND
+  (COALESCE(s.creator_email, ?) = ? OR EXISTS (SELECT 1 FROM studio_members m WHERE m.studio_id = s.id AND m.email = ? AND m.role = ?)))`;
+const studioWriteParams = (access,email,initialCreator) => [access.id,initialCreator,email,email,access.role];
+const workspaceModulesAllowed=`NOT EXISTS (
+  SELECT 1 FROM studios s, json_each(s.hidden_modules) hidden WHERE s.id = ?
+  AND (? = 1 OR hidden.value IN (SELECT value FROM json_each(?)))
+)`;
+
+async function changeStudioAccess(db,access,email,change,initialCreator) {
+  if (!studioManagers.has(access.role)) return json({message:'Управлять доступом может создатель или администратор.'},403);
+  const {action}=change ?? {};
+  if (action==='archive' || action==='restore') {
+    if (access.role!=='creator') return json({message:'Удалить или восстановить студию может только создатель.'},403);
+    await db.prepare('UPDATE studios SET archived = ? WHERE id = ? AND COALESCE(creator_email, ?) = ?').bind(action==='archive'?1:0,access.id,initialCreator,email).run();
+    return null;
+  }
+  if (access.archived) return json({message:'Студия удалена. Сначала восстанови её.'},410);
+
+  const allowed=studioWriteParams(access,email,initialCreator);
+  const blocked=()=>json({message:'Права уже изменились. Обнови страницу.'},403);
+  if (action==='modules') {
+    const {hiddenModules,moduleOrder}=change;
+    const validList=value=>value===undefined || Array.isArray(value) && value.length<=80 &&
+      value.every(id=>typeof id==='string' && /^[a-z][a-z0-9-]{0,47}$/.test(id));
+    if (hiddenModules===undefined && moduleOrder===undefined || !validList(hiddenModules) || !validList(moduleOrder)) {
+      return json({message:'Проверь список разделов.'},400);
+    }
+    const encoded=value=>value===undefined ? null : JSON.stringify([...new Set(value)]);
+    const expected=change.expected;
+    if (expected && (!Array.isArray(expected.hiddenModules) || !validList(expected.hiddenModules) ||
+      !Array.isArray(expected.moduleOrder) || !validList(expected.moduleOrder))) return json({message:'Проверь настройки модулей.'},400);
+    const result=await db.prepare(`UPDATE studios SET hidden_modules = COALESCE(?, hidden_modules),
+      module_order = COALESCE(?, module_order) WHERE id = ? AND ${studioWriteAllowed}
+      AND (? IS NULL OR hidden_modules = ?) AND (? IS NULL OR module_order = ?)`).bind(
+        encoded(hiddenModules),encoded(moduleOrder),access.id,...allowed,
+        expected && hiddenModules!==undefined ? encoded(expected.hiddenModules) : null,encoded(expected?.hiddenModules),
+        expected && moduleOrder!==undefined ? encoded(expected.moduleOrder) : null,encoded(expected?.moduleOrder),
+      ).run();
+    if (result.meta.changes) return null;
+    return expected ? json({message:'Настройки модулей уже изменились. Проверь список и повтори действие.'},409) : blocked();
+  }
+  if (action==='rename') {
+    const name=studioName(change.name);
+    if (!name || name.length>80) return json({message:'Укажи название студии до 80 символов.'},400);
+    const result=await db.prepare(`UPDATE studios SET name = ? WHERE id = ? AND ${studioWriteAllowed}`).bind(name,access.id,...allowed).run();
+    return result.meta.changes ? null : blocked();
+  }
+
+  const target=normalizeStudioEmail(change?.email);
+  if (!/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(target) || target.length>254) return json({message:'Укажи email аккаунта.'},400);
+  if (target===access.creator || target===email) return json({message:'Роль создателя и собственный доступ защищены.'},403);
+  if (action==='revoke') {
+    await db.prepare(`DELETE FROM studio_members WHERE studio_id = ? AND email = ? AND ${studioWriteAllowed}`).bind(access.id,target,...allowed).run();
+    return null;
+  }
+  if (action==='grant' && assignableStudioRoles.has(change.role)) {
+    const result=await db.prepare(`INSERT INTO studio_members (studio_id, email, role) SELECT ?, ?, ? WHERE ${studioWriteAllowed}
+      ON CONFLICT(studio_id,email) DO UPDATE SET role = excluded.role`).bind(access.id,target,change.role,...allowed).run();
+    return result.meta.changes ? null : blocked();
+  }
+  return json({message:'Выбери доступную роль.'},400);
+}
+
+function memberChangedStructure(before,after) {
+  return [...new Set([...Object.keys(before),...Object.keys(after)])].some(key=>
+    !workFields.has(key) && JSON.stringify(before[key])!==JSON.stringify(after[key]));
+}

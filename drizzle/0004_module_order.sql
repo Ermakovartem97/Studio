@@ -1,0 +1,1 @@
+ALTER TABLE studios ADD COLUMN module_order TEXT NOT NULL DEFAULT '[]';

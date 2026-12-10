@@ -1,0 +1,409 @@
+import { data, lookup, persist, report, saving } from '../core/store.js';
+import { badge, button, dialog, dueText, empty, esc, field, heading, localToday, main, uid, upcoming } from '../core/ui.js';
+import { projectOptions, projectTitle } from './projects.js';
+import { viewState } from '../workspace/state.js';
+import { render, route } from '../core/navigation.js';
+import { deleteTaskView, openTaskView, saveTaskView, taskViewControls } from './task-views.js';
+import { canWork, lockStudioForm } from '../core/studio-access.js';
+import { lockLinkedFields, resolvedRecord } from '../core/relations.js';
+import { recordLinksPanel } from '../core/relation-panel.js';
+
+const defaultColumns = [
+  {id:'todo',title:'К выполнению',done:false},
+  {id:'doing',title:'В работе',done:false},
+  {id:'done',title:'Готово',done:true},
+];
+
+const taskTypes = {task:'Задача',feature:'Функция',bug:'Ошибка'};
+
+const taskPriorities = {high:'Высокий',normal:'Обычный',low:'Низкий'};
+
+const typeMarks = {task:'✓',feature:'◆',bug:'!'};
+
+const priorityMarks = {high:'▲',normal:'━',low:'▼'};
+
+const columns = () => data.taskColumns ?? defaultColumns;
+
+const openColumn = () => columns().find(column=>!column.done);
+
+const doneColumn = () => columns().find(column=>column.done);
+
+const isDone = task => columns().some(column=>column.id===task.stage && column.done);
+
+const columnChoices = (list=columns()) => Object.fromEntries(list.map(column=>[column.id,column.title]));
+
+const taskKey = task => 'Д-'+task.number;
+
+const tagsFor = task => Array.isArray(task.tags) ? task.tags : [];
+
+const taskTypeOf = task => Object.hasOwn(taskTypes,task.type) ? task.type : 'task';
+
+const taskPriorityOf = task => Object.hasOwn(taskPriorities,task.priority) ? task.priority : 'normal';
+
+function assignTaskNumbers(workspace) {
+  let next=workspace.nextTaskNumber || 1;
+  for (const task of workspace.tasks) if (Number.isSafeInteger(task.number)) next=Math.max(next,task.number+1);
+  for (const task of workspace.tasks) if (!Number.isSafeInteger(task.number)) task.number=next++;
+  workspace.nextTaskNumber=next;
+}
+
+function avatar(owner) {
+  const initials=owner.trim().split(/\s+/).slice(0,2).map(part=>part.charAt(0)).join('') || '–';
+  const color=Array.from(owner).reduce((sum,letter)=>sum+letter.codePointAt(0),0)%5;
+  return `<span class="board-avatar" data-tone="${color}" aria-hidden="true">${esc(initials.toLocaleUpperCase('ru-RU'))}</span>`;
+}
+
+function recentTasks() {
+  const horizon=upcoming(7);
+  const rows = data.tasks.filter(t=>!isDone(t) && t.due && t.due<=horizon).sort((a,b)=>a.due.localeCompare(b.due)).slice(0,5);
+  return rows.length ? `<ul class="list home-list">${rows.map(t => `<li class="list-row">${doneColumn() ? `<button type="button" class="task-toggle" data-action="finish" data-id="${t.id}" aria-label="Завершить задачу ${esc(t.title)}">✓</button>` : ''}<div><button class="row-link" data-action="task" data-id="${t.id}">${esc(t.title)}</button><div class="meta">${esc(projectTitle(t.project))}${t.owner ? ' · '+esc(t.owner) : ''}</div></div>${badge(dueText(t.due),t.due<localToday?'amber':'')}</li>`).join('')}</ul>` : empty('На ближайшие семь дней нет задач со сроком.');
+}
+function tasksPage(context) {
+  return heading('Задачи','',button('＋ Задача','task',`data-project="${esc(viewState.taskFilter)}"`,'primary'))+taskBoard(undefined,context);
+}
+
+function taskBoard(project,context) {
+  const scoped=taskScope(project);
+  const owners=[...new Set(scoped.map(t=>t.owner || '').filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru'));
+  const tags=[...new Set(scoped.flatMap(tagsFor))].sort((a,b)=>a.localeCompare(b,'ru'));
+  if (viewState.taskTag && !tags.includes(viewState.taskTag)) viewState.taskTag='';
+  if (viewState.taskOwner.startsWith('person:') && !owners.includes(viewState.taskOwner.slice(7))) viewState.taskOwner='';
+  const boardProject = lookup('projects',project ?? viewState.taskFilter);
+  const boards=data.projects.filter(p=>/^https?:\/\//i.test(p.trackerUrl));
+  const boardLinks=(boardProject ? boards.filter(p=>p.id===boardProject.id) : boards).map(p=>`<a class="button" href="${esc(p.trackerUrl)}" target="_blank" rel="noopener noreferrer">Доска · ${esc(p.name)}</a>`).join('');
+  const active = [
+    ['owner',viewState.taskOwner==='unassigned' ? 'Без исполнителя' : viewState.taskOwner.slice(7)],
+    ['project',project===undefined && viewState.taskFilter ? projectTitle(viewState.taskFilter) : ''],
+    ['type',taskTypes[viewState.taskType]],['priority',viewState.taskPriority ? 'Приоритет: '+taskPriorities[viewState.taskPriority] : ''],['tag',viewState.taskTag],
+  ].filter(([,label])=>label);
+  const chips=active.length ? `<div class="board-active-filters" aria-label="Активные фильтры">${active.map(([id,label])=>`<button type="button" class="filter-chip" data-action="task-filter-remove" data-id="${id}" aria-label="Убрать фильтр ${esc(label)}">${esc(label)} <span aria-hidden="true">×</span></button>`).join('')}${button('Сбросить','task-filter-clear')}</div>` : '';
+  return `<section class="task-workspace ${viewState.compactCards?'compact-cards':''}" aria-label="Задачи">
+    <div class="board-toolbar">
+      <div class="board-toolbar-main">
+        <label class="task-search"><span class="search-glyph" aria-hidden="true"></span><span class="sr-only">Поиск задач</span><input type="search" data-filter="taskSearch" placeholder="Поиск или Д-123" value="${esc(viewState.taskSearch)}"></label>
+        <div class="board-people" role="group" aria-label="Фильтр по исполнителю">
+          ${ownerFilterButton('','Все исполнители')}
+          ${owners.map(owner=>ownerFilterButton('person:'+owner,owner,avatar(owner))).join('')}
+          ${scoped.some(task=>!task.owner) ? ownerFilterButton('unassigned','Без исполнителя',avatar('')) : ''}
+        </div>
+        ${boardPopover('filters',`<span class="filter-glyph" aria-hidden="true"></span>Фильтры${active.length ? `<span class="lane-count">${active.length}</span>` : ''}`,
+          (project===undefined ? field('Проект','taskProject',viewState.taskFilter,{choices:projectOptions(),placeholder:'Все проекты'}) : '')+
+          field('Тип','taskType',viewState.taskType,{choices:taskTypes,placeholder:'Все типы'})+
+          field('Приоритет','taskPriority',viewState.taskPriority,{choices:taskPriorities,placeholder:'Все приоритеты'})+
+          (tags.length ? field('Метка','taskTag',viewState.taskTag,{choices:Object.fromEntries(tags.map(tag=>[tag,tag])),placeholder:'Все метки'}) : ''))}
+        <div class="board-tools">
+          ${taskViewControls(context.read()?.views ?? [],project)}
+          <div class="board-view-switch" role="group" aria-label="Вид задач">${[['board','Доска'],['list','Список']].map(([id,label])=>`<button type="button" data-action="task-view" data-id="${id}" aria-pressed="${viewState.taskView===id}">${label}</button>`).join('')}</div>
+          ${boardPopover('view','Вид',[
+            ['hideCompleted','Скрыть завершённые'],['compactCards','Компактные карточки'],
+            ['taskCardDescription','Описание'],['taskCardTags','Метки'],['taskCardDue','Срок'],
+          ].map(([key,label])=>`<label class="board-completed"><input type="checkbox" data-filter="${key}" ${viewState[key]?'checked':''}> ${label}</label>`).join(''))}
+          ${viewState.taskView==='board' ? button('＋ Колонка','task-column') : ''}${boardLinks}
+        </div>
+      </div>
+      ${chips}
+    </div>
+    <div id="task-results" tabindex="0" role="region" aria-label="${viewState.taskView==='board'?'Колонки доски задач':'Список задач'}">${taskResults(scoped,project)}</div></section>`;
+}
+
+function boardPopover(id,label,body) {
+  const open=id===viewState.boardPanel;
+  return `<div class="board-popover-wrap"><button type="button" class="button board-popover-trigger" data-action="board-panel" data-id="${id}" aria-expanded="${open}" aria-controls="board-panel-${id}">${label}</button>
+    <div class="board-popover" id="board-panel-${id}" ${open?'':'hidden'}>${body}</div></div>`;
+}
+
+function ownerFilterButton(value,label,mark='') {
+  return `<button type="button" class="board-person" data-action="task-owner" data-id="${esc(value)}" aria-label="${esc(label)}" aria-pressed="${viewState.taskOwner===value}" title="${esc(label)}">${mark || 'Все'}</button>`;
+}
+
+function taskScope(project) {
+  const selection=project ?? viewState.taskFilter;
+  return (selection ? data.tasks.filter(t=>t.project===selection) : data.tasks).map(task=>resolvedRecord('tasks',task));
+}
+
+function taskResults(scoped,project) {
+  const search = viewState.taskSearch.toLocaleLowerCase('ru-RU').trim();
+  const visible = scoped.filter(task=>(!viewState.taskOwner || (viewState.taskOwner==='unassigned' ? !task.owner : 'person:'+task.owner===viewState.taskOwner)) &&
+    (!viewState.taskType || taskTypeOf(task)===viewState.taskType) &&
+    (!viewState.taskPriority || taskPriorityOf(task)===viewState.taskPriority) &&
+    (!viewState.taskTag || tagsFor(task).includes(viewState.taskTag)) &&
+    (!viewState.hideCompleted || !isDone(task)) &&
+    (!search || [taskKey(task),task.title,task.description,...tagsFor(task)].join(' ').toLocaleLowerCase('ru-RU').includes(search)));
+  return viewState.taskView==='list' ? taskTable(visible,project) : taskLanes(visible,project);
+}
+
+function taskTable(visible,project) {
+  if (!visible.length) return `<section class="card">${empty('По этим условиям задач нет.')}</section>`;
+  const labels=columnChoices();
+  return `<div class="table-scroll task-table-wrap"><table class="task-table"><thead><tr><th>Задача</th>${project===undefined?'<th>Проект</th>':''}<th>Статус</th><th>Исполнитель</th><th>Приоритет</th><th>Срок</th></tr></thead>
+    <tbody>${visible.map(task=>`<tr><td><button class="row-link" data-action="task" data-id="${esc(task.id)}"><span class="board-key">${taskKey(task)}</span> ${esc(task.title)}</button></td>
+    ${project===undefined?`<td>${esc(projectTitle(task.project))}</td>`:''}
+    <td>${badge(labels[task.stage],isDone(task)?'green':'')}</td><td><span class="board-owner">${avatar(task.owner || '')}<span>${esc(task.owner || 'Без исполнителя')}</span></span></td>
+    <td>${taskPriorities[taskPriorityOf(task)]}</td><td>${task.due ? dueText(task.due) : '—'}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+function taskLanes(visible,project) {
+  return `<div class="task-lanes">${columns().filter(column=>!viewState.hideCompleted || !column.done).map(column=>{
+    const cards=visible.filter(t=>t.stage===column.id);
+    return `<section class="task-lane" data-column="${esc(column.id)}" data-complete="${column.done}" aria-label="${esc(column.title)}">
+      <header class="task-lane-head"><span class="lane-mark" aria-hidden="true"></span><h2>${esc(column.title)}</h2><span class="lane-count" aria-label="Карточек: ${cards.length}">${cards.length}</span>
+      <button type="button" class="board-icon" data-action="task-column" data-id="${esc(column.id)}" aria-label="Настроить колонку ${esc(column.title)}">⋯</button></header>
+      <div class="task-lane-cards">${cards.map(t=>taskCard(t,project)).join('') || '<p class="lane-empty">Пока нет задач</p>'}</div>
+      <button type="button" class="lane-add" data-action="task" data-stage="${esc(column.id)}" data-project="${esc(project ?? viewState.taskFilter)}" aria-label="Добавить задачу в колонку ${esc(column.title)}">＋ Задача</button>
+    </section>`;
+  }).join('')}</div>`;
+}
+
+function taskCard(task,project) {
+  const owner=task.owner || 'Без исполнителя';
+  const type=taskTypeOf(task), priority=taskPriorityOf(task), tags=tagsFor(task);
+  return `<article class="board-task" data-task-card="${esc(task.id)}"><span class="drag-handle" aria-hidden="true">⠿</span>
+    ${project===undefined ? `<p class="task-project-name">${esc(projectTitle(task.project))}</p>` : ''}
+    <button type="button" class="board-task-title" data-action="task" data-id="${esc(task.id)}">${esc(task.title)}</button>
+    ${viewState.taskCardDescription && task.description ? `<p class="board-task-description">${esc(task.description)}</p>` : ''}
+    ${viewState.taskCardTags && tags.length ? `<div class="board-tags">${tags.slice(0,3).map(tag=>`<span class="board-tag" title="${esc(tag)}">${esc(tag)}</span>`).join('')}${tags.length>3 ? `<span class="board-tag" aria-label="Ещё меток: ${tags.length-3}">+${tags.length-3}</span>` : ''}</div>` : ''}
+    <footer class="board-task-footer"><div class="board-identifiers">
+      <span class="board-type" data-type="${type}" role="img" aria-label="${taskTypes[type]}" title="${taskTypes[type]}">${typeMarks[type]}</span>
+      <span class="board-key">${taskKey(task)}</span>
+      <span class="board-priority" data-priority="${priority}" role="img" aria-label="Приоритет: ${taskPriorities[priority].toLocaleLowerCase('ru-RU')}" title="Приоритет: ${taskPriorities[priority]}">${priorityMarks[priority]}</span>
+    </div><span class="board-owner" title="${esc(owner)}">${avatar(task.owner || '')}<span>${esc(owner)}</span></span>
+      ${viewState.taskCardDue && task.due ? `<span class="board-due ${!isDone(task) && task.due<localToday?'overdue':''}">${dueText(task.due)}</span>` : ''}</footer>
+  </article>`;
+}
+
+function openTaskDialog(task,project,stage) {
+  task=resolvedRecord('tasks',task);
+  const isEdit=Boolean(task.id);
+  const type=taskTypeOf(task);
+  const accessibleTitle=isEdit ? 'Задача '+taskKey(task) : 'Новая задача';
+  dialog.innerHTML=`<form id="edit-form" class="task-modal" data-kind="task" data-id="${esc(task.id || '')}">
+    <header class="task-modal-header">
+      <div class="task-modal-context">
+        <span class="board-type" data-type="${type}" role="img" aria-label="${taskTypes[type]}">${typeMarks[type]}</span>
+        <h2 id="dialog-title">${accessibleTitle}</h2><span class="task-modal-divider" aria-hidden="true">/</span><span class="task-modal-project">${esc(projectTitle(project))}</span>
+      </div>
+      <button type="button" class="task-modal-close" data-action="close" aria-label="Закрыть задачу">×</button>
+    </header>
+    <div class="task-modal-body">
+      <div class="task-modal-main">
+        <label class="task-modal-title"><span class="sr-only">Название</span><textarea rows="1" name="title" maxlength="180" required placeholder="Название задачи">${esc(task.title)}</textarea></label>
+        <label class="task-modal-description">Описание<textarea name="description" rows="8" maxlength="1000" placeholder="Что нужно сделать?">${esc(task.description)}</textarea></label>
+        ${task.id ? recordLinksPanel('tasks',task.id) : ''}
+      </div>
+      <aside class="task-modal-details" aria-label="Детали задачи">
+        <div class="task-modal-status">${field('Статус','stage',task.stage || stage || openColumn().id,{choices:columnChoices()})}</div>
+        <h3>Детали</h3>
+        <div class="task-modal-fields">
+          ${field('Исполнитель','owner',task.owner || '')}
+          ${field('Срок','due',task.due || '',{type:'date'})}
+          ${field('Приоритет','priority',taskPriorityOf(task),{choices:taskPriorities})}
+          ${field('Тип','type',type,{choices:taskTypes})}
+          ${field('Проект','project',project,{choices:projectOptions(),placeholder:'Общее по студии'})}
+          ${field('Метки через запятую','tags',tagsFor(task).join(', '))}
+        </div>
+      </aside>
+    </div>
+    <p class="dialog-error task-modal-error" role="alert" hidden></p>
+    <footer class="task-modal-footer">
+      <div>${isEdit ? button('Удалить','delete-prompt',`data-kind="task" data-id="${esc(task.id)}"`,'danger') : ''}</div>
+      <div class="actions">${button('Отмена','close')}<button class="button primary" type="submit">${isEdit ? 'Сохранить' : 'Создать задачу'}</button></div>
+    </footer>
+  </form>`;
+  const opener=document.activeElement;
+  dialog.showModal();
+  if (isEdit) lockLinkedFields(dialog.querySelector('form'),'tasks',task.id);
+  lockStudioForm(dialog.querySelector('form'));
+  if (opener?.matches('[data-action="task"]')) {
+    dialog.addEventListener('close',()=>{
+      if (dialog.open) return;
+      const current=opener.isConnected ? opener : [...main.querySelectorAll('[data-action="task"]')]
+        .find(control=>Object.keys(opener.dataset).every(key=>control.dataset[key]===opener.dataset[key]));
+      (current ?? main.querySelector('#task-results'))?.focus({preventScroll:true});
+    },{once:true});
+  }
+  if (!isEdit) dialog.querySelector('[name="title"]').focus();
+}
+
+function openColumnDialog(id, removing=false) {
+  const list=columns();
+  const column=list.find(item=>item.id===id);
+  if (removing && !column) return;
+  const remaining=list.filter(item=>item.id!==id);
+  const taskCount=data.tasks.filter(task=>task.stage===id).length;
+  const canRemove=remaining.some(item=>!item.done);
+  const position=column ? list.indexOf(column)+1 : list.length+1;
+  const fields = removing
+    ? `<p>${taskCount ? 'Выбери колонку, в которую перейдут все карточки этого статуса по студии.' : 'Пустая колонка будет удалена.'}</p>
+      ${taskCount ? field('Переместить карточки в','target','',{choices:columnChoices(remaining),placeholder:'Выбери колонку',required:true,wide:true}) : ''}`
+    : field('Название колонки','title',column?.title,{required:true,wide:true})
+      + field('Место слева направо','position',String(position),{choices:Object.fromEntries(Array.from({length:list.length+(column?0:1)},(_,i)=>[i+1,String(i+1)]))})
+      + `<label class="column-done"><input type="checkbox" name="done" ${column?.done?'checked':''}>Задачи считаются завершёнными</label>`;
+  if (dialog.open) dialog.close();
+  dialog.innerHTML = `<form id="column-form" class="dialog-inner" data-id="${esc(id)}" data-remove="${removing}">
+    <h2 id="dialog-title">${removing ? 'Удалить колонку «'+esc(column.title)+'»' : column ? 'Настроить колонку' : 'Добавить колонку'}</h2>
+    <div class="column-fields">${fields}</div><p class="dialog-error" role="alert" hidden></p>
+    <div class="dialog-actions"><div>${column && !removing && canRemove ? button('Удалить колонку','column-delete',`data-id="${esc(id)}"`,'danger') : ''}</div>
+    <div class="actions">${button('Отмена','close')}<button class="button primary" type="submit">${removing?'Удалить':'Сохранить'}</button></div></div></form>`;
+  dialog.showModal();
+}
+
+async function saveColumn(form) {
+  const id=form.dataset.id || uid();
+  const values=new FormData(form);
+  const remaining=columns().filter(column=>column.id!==id);
+  const removing=form.dataset.remove==='true';
+  const title=values.get('title')?.trim() || '';
+  const done=values.has('done');
+  const target=values.get('target');
+  if ((done || removing) && !remaining.some(column=>!column.done)) {
+    report(new Error('На доске должна быть хотя бы одна колонка для открытых задач.'));
+    return;
+  }
+  if (!removing && (!title || remaining.some(column=>column.title.toLocaleLowerCase('ru-RU')===title.toLocaleLowerCase('ru-RU')))) {
+    report(new Error(title ? 'Колонка с таким названием уже есть.' : 'Укажи название колонки.'));
+    return;
+  }
+  if (!removing) remaining.splice(Number(values.get('position'))-1,0,{id,title,done});
+  const ok=await persist(state=>{
+    state.taskColumns=remaining;
+    if (removing) state.tasks.filter(task=>task.stage===id).forEach(task=>{ task.stage=target; });
+  },removing?'Колонка удалена':'Колонка сохранена');
+  if (ok) {
+    dialog.close();
+    render();
+    const lane=main.querySelector(`[data-column="${CSS.escape(id)}"]`);
+    if (!removing) lane?.querySelector('[data-action="task-column"]')?.focus();
+  }
+}
+
+let dropHint;
+
+let cardDrag;
+
+let suppressTaskClickUntil=0;
+
+function setTaskStage(state,id,stage,placement) {
+  const index=state.tasks.findIndex(task=>task.id===id);
+  const task=state.tasks[index];
+  if (!task || !columns().some(column=>column.id===stage)) return;
+  task.stage=stage;
+  if (!placement || placement.before===id) return;
+  state.tasks.splice(index,1);
+  const before=state.tasks.findIndex(item=>item.id===placement.before && item.stage===stage);
+  const last=state.tasks.findLastIndex(item=>item.stage===stage);
+  state.tasks.splice(before>=0 ? before : last>=0 ? last+1 : state.tasks.length,0,task);
+}
+
+function showDropHint(element, className) {
+  if (dropHint && dropHint.element===element && dropHint.className===className) return;
+  if (dropHint) dropHint.element.classList.remove(dropHint.className);
+  dropHint=element ? {element,className} : null;
+  if (element) element.classList.add(className);
+}
+
+function clearDrag() {
+  showDropHint();
+  cardDrag?.card.classList.remove('is-dragging');
+  cardDrag?.ghost?.remove();
+  cardDrag=null;
+}
+
+function dropLocation(event) {
+  const element=document.elementFromPoint(event.clientX,event.clientY);
+  const lane=element?.closest('.task-lane');
+  if (!lane) return null;
+  const card=element.closest('.board-task');
+  if (!card) return {lane,before:null,element:lane,className:'drop-lane'};
+  const position=card.getBoundingClientRect();
+  const above=event.clientY < position.top+position.height/2;
+  return {
+    lane,
+    before:(above ? card : card.nextElementSibling)?.dataset.taskCard ?? null,
+    element:card,className:above ? 'drop-before' : 'drop-after',
+  };
+}
+
+main.addEventListener('pointerdown',event=>{
+  if (!canWork()) return;
+  const card=event.target.closest('.board-task');
+  if (!card || saving || event.button!==0 || !event.isPrimary ||
+      (event.pointerType==='touch' && !event.target.closest('.drag-handle'))) return;
+  const box=card.getBoundingClientRect();
+  cardDrag={card,pointerId:event.pointerId,x:event.clientX,y:event.clientY,box,ghost:null};
+});
+
+document.addEventListener('pointermove',event=>{
+  if (cardDrag?.pointerId!==event.pointerId) return;
+  if (event.buttons===0) { clearDrag(); return; }
+  if (!cardDrag.ghost) {
+    if (Math.hypot(event.clientX-cardDrag.x,event.clientY-cardDrag.y)<7) return;
+    const ghost=cardDrag.card.cloneNode(true);
+    ghost.classList.add('drag-ghost');
+    ghost.setAttribute('aria-hidden','true');
+    ghost.inert=true;
+    ghost.style.width=cardDrag.box.width+'px';
+    document.body.append(ghost);
+    cardDrag.ghost=ghost;
+    cardDrag.card.classList.add('is-dragging');
+    cardDrag.card.setPointerCapture(event.pointerId);
+  }
+  const {box,ghost,x,y}=cardDrag;
+  ghost.style.transform=`translate(${box.left+event.clientX-x}px,${box.top+event.clientY-y}px)`;
+  const placement=dropLocation(event);
+  if (!placement) { showDropHint(); return; }
+  event.preventDefault();
+  showDropHint(placement.element,placement.className);
+});
+
+document.addEventListener('pointercancel',clearDrag);
+
+document.addEventListener('pointerup',async event=>{
+  if (cardDrag?.pointerId!==event.pointerId) return;
+  if (!cardDrag.ghost) { clearDrag(); return; }
+  suppressTaskClickUntil=Date.now()+250;
+  const placement=dropLocation(event);
+  if (!placement) { clearDrag(); return; }
+  event.preventDefault();
+  const id=cardDrag.card.dataset.taskCard, stage=placement.lane.dataset.column;
+  const {before}=placement;
+  clearDrag();
+  if (id===before) return;
+  const column=columns().find(item=>item.id===stage);
+  if (column && await persist(state=>setTaskStage(state,id,stage,{before}),'Карточка перемещена · '+column.title)) {
+    render();
+  }
+});
+
+export { assignTaskNumbers, defaultColumns, doneColumn, isDone, openColumn, openColumnDialog, openTaskDialog, recentTasks, saveColumn, setTaskStage, suppressTaskClickUntil, tagsFor, taskKey, taskResults, taskScope, taskTypes, typeMarks };
+
+export default {
+  id:'tasks', title:'Задачи', icon:'☑', render:tasksPage,
+  records:{
+    collection:'tasks',title:'title',
+    fields:{
+      title:{label:'Название',map:true,wide:true},
+      description:{label:'Описание',type:'textarea',map:true},
+      owner:{label:'Исполнитель',map:true},
+      due:{label:'Срок',type:'date'},
+      project:{label:'Проект',choices:projectOptions,placeholder:'Общее по студии'},
+      type:{label:'Тип',default:'task',choices:taskTypes},
+      priority:{label:'Приоритет',default:'normal',choices:taskPriorities},
+    },
+    insert(state,record) {
+      state.tasks.push({...record,number:state.nextTaskNumber++,stage:openColumn().id,tags:[]});
+    },
+    open(record) { openTaskDialog(lookup('tasks',record.id),record.project); },
+  },
+  count:()=>data.tasks.filter(task=>!isDone(task)).length,
+  create:{label:'Задачу',action:'task',projectScoped:true},
+  actions:{
+    'save-view':context=>openTaskView(context,route().page==='project' ? route().id : ''),
+    'delete-view':deleteTaskView,
+  },
+  submit:saveTaskView,
+  projectSections:{tasks:{title:'Задачи',render:(project,context)=>taskBoard(project.id,context),create:{label:'＋ Задача',action:'task'}}},
+  search:()=>data.tasks.map(task=>resolvedRecord('tasks',task)).map(task=>({
+    kind:'task',id:task.id,label:taskKey(task)+' · '+task.title,detail:'Задача',
+    context:[task.description,task.owner,projectTitle(task.project),...tagsFor(task)].join(' '),
+  })),
+};
