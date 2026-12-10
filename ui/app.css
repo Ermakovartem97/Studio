@@ -721,6 +721,7 @@ dialog:has(.command-panel) { margin-top: min(15vh,110px); max-width: min(94vw,57
 .hosted-email-form .actions { justify-content:flex-start }
 .hosted-email-feedback { margin:0 }
 .hosted-email-form [hidden] { display:none }
+[data-guest-session] [data-studio-create] { display:none }
 .studio-welcome { width: min(100%,800px); margin: clamp(12px,4vw,48px) auto }
 .studio-welcome-grid { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:14px }
 .studio-welcome-grid .card,.studio-welcome-owned { padding:18px }

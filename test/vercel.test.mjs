@@ -179,6 +179,41 @@ test('GitHub users can create isolated studios, accept invitations and customise
   const {invitations:[revocable]}=await (await call('/api/invitations?studio=main',{cookie:owner})).json();
   assert.equal((await invite(owner,'revoke',{id:revocable.id})).status,200);
   assert.equal((await invite(guest,'inspect',{token:revokedLink.token})).status,404);
+  assert.equal((await invite(undefined,'guest-accept',{token:revokedLink.token,name:'Проверка'})).status,404);
+
+  const guestLink=await (await invite(owner,'create',{studio:'main',role:'viewer'})).json();
+  const preview=await (await invite(undefined,'guest-inspect',{token:guestLink.token})).json();
+  assert.deepEqual(Object.keys(preview.invitation).sort(),['name','role']);
+  assert.equal(preview.invitation.role,'viewer');
+  assert.equal((await invite(undefined,'accept',{token:guestLink.token})).status,401);
+  assert.equal((await invite(other,'guest-accept',{token:guestLink.token,name:'Другой'})).status,409);
+  assert.equal((await invite(undefined,'guest-accept',{token:guestLink.token,name:' '})).status,400);
+  const claims=await Promise.all([
+    invite(undefined,'guest-accept',{token:guestLink.token,name:'Марина'}),
+    invite(undefined,'guest-accept',{token:guestLink.token,name:'Марина'}),
+  ]);
+  assert.deepEqual(claims.map(response=>response.status).sort(),[200,404]);
+  const acceptedGuest=claims.find(response=>response.ok);
+  const namedGuest=session(acceptedGuest);
+  assert.ok(namedGuest);
+  assert.match(acceptedGuest.headers.getSetCookie()[0],/Secure; HttpOnly; SameSite=Lax/);
+  assert.deepEqual(await acceptedGuest.json(),{studioId:'main'});
+  const guestProfile=await (await call('/api/profile',{cookie:namedGuest})).json();
+  assert.deepEqual(guestProfile.profile,{name:'Марина',avatar:'initials'});
+  assert.equal((await (await call('/api/auth/session',{cookie:namedGuest})).json()).guest,true);
+  assert.equal((await call('/api/workspace?studio=main',{cookie:namedGuest})).status,200);
+  assert.equal((await call('/api/workspace?studio=main',{cookie:namedGuest,body:{data,revision:1,scope:['projects']}})).status,403);
+  assert.equal((await call('/api/workspace?studio='+ownId,{cookie:namedGuest})).status,403);
+  assert.equal((await call('/api/studios',{cookie:namedGuest,body:{name:'Forbidden',id:'8f6070d0-ccd7-4627-80f7-72a166340a78'}})).status,403);
+  const guestMember=(await (await call('/api/access?studio=main',{cookie:owner})).json()).members.find(member=>member.guest);
+  assert.equal(guestMember.name,'Марина');
+  assert.equal(guestMember.role,'viewer');
+  assert.equal((await invite(undefined,'guest-inspect',{token:guestLink.token})).status,404);
+  const expiring=await (await invite(owner,'create',{studio:'main',role:'member'})).json();
+  await db.prepare('UPDATE studio_invitations SET expires_at=? WHERE id=?').bind(Date.now()-1000,expiring.id).run();
+  assert.equal((await invite(undefined,'guest-accept',{token:expiring.token,name:'Марина'})).status,404);
+  assert.equal((await call('/api/access?studio=main',{cookie:owner,body:{action:'revoke',email:guestMember.email}})).status,200);
+  assert.equal((await call('/api/workspace?studio=main',{cookie:namedGuest})).status,403);
 
   const emailAuth=(body,headers={Origin:origin})=>call('/api/auth/email',{body,method:'POST',headers});
   assert.equal((await (await call('/api/auth/session')).json()).emailLogin,true);

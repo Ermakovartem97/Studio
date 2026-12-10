@@ -14,6 +14,11 @@ function cookie(name,value,age) {
   return `${name}=${value}; Path=/; Max-Age=${age}; Secure; HttpOnly; SameSite=Lax`;
 }
 
+export function newSession(age=week) {
+  const token=random();
+  return {hash:digest(token),expiresAt:Date.now()+age*1000,cookie:cookie(sessionName,token,age)};
+}
+
 function readCookie(request,name) {
   return request.headers.get('cookie')?.split(';').map(part=>part.trim())
     .find(part=>part.startsWith(name+'='))?.slice(name.length+1) ?? '';
@@ -76,7 +81,7 @@ async function githubIdentity(code,verifier,origin,env,network) {
     return result.ok ? result.json() : null;
   }));
   const email=Array.isArray(emails) && emails.find(item=>item.primary===true && item.verified===true)?.email;
-  if (!Number.isSafeInteger(user?.id) || typeof email!=='string' || !email.includes('@')) return;
+  if (!Number.isSafeInteger(user?.id) || typeof email!=='string' || !email.includes('@') || /\.invalid$/i.test(email.trim())) return;
   return {id:String(user.id),email:email.trim().toLowerCase(),name:githubName(user)};
 }
 
@@ -111,15 +116,15 @@ async function finishLogin(request,url,origin,env,getDatabase,network) {
 }
 
 export async function issueSession(db,request,email,userId) {
-  const token=random();
+  const session=newSession();
   const saved=await db.prepare(`INSERT INTO studio_auth_sessions (token_hash,user_id,email,expires_at)
     SELECT ?, a.user_id, a.email, ? FROM studio_auth_accounts a WHERE a.email=? AND a.user_id=?`)
-    .bind(digest(token),Date.now()+week*1000,email,userId).run();
+    .bind(session.hash,session.expiresAt,email,userId).run();
   if (!saved.meta.changes) return null;
   const old=readCookie(request,sessionName);
   if (validToken(old)) await db.prepare('DELETE FROM studio_auth_sessions WHERE token_hash=?').bind(digest(old)).run();
   await db.prepare('DELETE FROM studio_auth_sessions WHERE expires_at<=?').bind(Date.now()).run();
-  return cookie(sessionName,token,week);
+  return session.cookie;
 }
 
 export async function authRoute(request,url,origin,env,getDatabase,network) {

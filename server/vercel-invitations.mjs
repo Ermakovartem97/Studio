@@ -1,8 +1,10 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { newSession } from './vercel-auth.mjs';
 
 const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store'}});
 const failure=(message,status)=>json({message},status);
 const expired=()=>failure('Приглашение недоступно. Попроси создателя выдать новое.',404);
+const signIn=()=>json({message:'Войди в Yatam.',code:'sign_in_required'},401);
 const permission=(studio,email)=>`EXISTS (SELECT 1 FROM studios s WHERE s.id=${studio} AND s.archived=0
   AND (s.creator_email=${email} OR EXISTS (SELECT 1 FROM studio_members m
   WHERE m.studio_id=s.id AND m.email=${email} AND m.role='admin')))`;
@@ -96,8 +98,40 @@ async function useInvitation(input,db,session) {
   return current?json(current):expired();
 }
 
+async function redeemGuestInvitation(input,db) {
+  if (typeof input.token!=='string' || !tokenFormat.test(input.token)) return expired();
+  const token=hash(input.token);
+  const now=Date.now();
+  if (input.action==='guest-inspect') {
+    const row=await db.prepare(`SELECT s.name, i.role FROM ${joinStudios}
+      WHERE i.token_hash=? AND ${available}`).bind(token,now).first();
+    return row?json({invitation:row}):expired();
+  }
+  const name=typeof input.name==='string'?input.name.trim():'';
+  if (!name || name.length>60 || /[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(name)) {
+    return failure('Введи имя длиной до 60 символов.',400);
+  }
+  const id=randomUUID();
+  const userId='guest:'+id, email=id+'@guests.yatam.invalid';
+  const session=newSession(90*24*60*60);
+  // The token is consumed, membership granted and the session created in one write batch.
+  const [accepted]=await db.batch([
+    {sql:`UPDATE studio_invitations SET accepted_email=? WHERE id=(
+      SELECT i.id FROM ${joinStudios} WHERE i.token_hash=? AND ${available}
+    ) RETURNING studio_id AS studioId`,args:[email,token,now]},
+    {sql:`INSERT INTO studio_auth_accounts (email,user_id,display_name) SELECT ?,?,?
+      FROM studio_invitations WHERE token_hash=? AND accepted_email=?`,args:[email,userId,name,token,email]},
+    {sql:`INSERT INTO studio_auth_sessions (token_hash,user_id,email,expires_at)
+      SELECT ?,user_id,email,? FROM studio_auth_accounts WHERE email=?`,args:[session.hash,session.expiresAt,email]},
+    {sql:`INSERT INTO personal_profiles (user_id,revision,payload) SELECT user_id,1,?
+      FROM studio_auth_accounts WHERE email=?`,args:[JSON.stringify({name,avatar:'initials'}),email]},
+  ]);
+  if (!accepted.rows.length) return expired();
+  return Response.json({studioId:accepted.rows[0].studioId},{headers:{'Cache-Control':'no-store','Set-Cookie':session.cookie}});
+}
+
 export async function invitationRoute(request,url,db,session,network) {
-  if (request.method==='GET') return listInvitations(url,db,session);
+  if (request.method==='GET') return session?listInvitations(url,db,session):signIn();
   if (request.method!=='POST') return failure('Метод недоступен.',405);
   if (request.headers.get('origin')!==url.origin) return failure('Запрос с другого сайта.',403);
   if (!request.headers.get('content-type')?.startsWith('application/json')) return failure('Ожидался JSON.',415);
@@ -106,6 +140,10 @@ export async function invitationRoute(request,url,db,session,network) {
   let input;
   try { input=JSON.parse(text); } catch { return failure('Неверный формат данных.',400); }
   if (!input || typeof input!=='object') return failure('Неверный формат данных.',400);
+  if (input.action==='guest-inspect' || input.action==='guest-accept') {
+    return session?failure('Ты уже вошёл. Прими приглашение со своего аккаунта.',409):redeemGuestInvitation(input,db);
+  }
+  if (!session) return signIn();
   if (input.action==='create') return createInvitation(input,db,session,network);
   if (input.action==='inspect' || input.action==='accept') return useInvitation(input,db,session);
   if (input.action==='revoke' && typeof input.id==='string' && uuid.test(input.id)) {

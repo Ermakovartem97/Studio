@@ -26,6 +26,7 @@ export async function migrate(client) {
 
 export function workerDatabase(client) {
   return {
+    batch:statements=>client.batch(statements,'write'),
     prepare(sql) {
       const bind=(...args)=>({
         first:async()=> (await client.execute({sql,args})).rows[0],

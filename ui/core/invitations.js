@@ -30,6 +30,44 @@ async function request(action,fields={},byStudio=false) {
   return body;
 }
 
+export async function renderGuestInvitation() {
+  const token=tokenInLocation();
+  if (!token) return '';
+  try {
+    const {invitation}=await request('guest-inspect',{token});
+    return `<form class="hosted-email-form" id="guest-invitation">
+      <p class="sub">Тебя пригласили в «${esc(invitation.name)}». Твоя роль — ${esc(roles[invitation.role])}.</p>
+      <label>Твоё имя<input name="name" autocomplete="name" maxlength="60" required></label>
+      <div class="actions"><button type="submit" class="button primary">Подключиться к студии</button></div>
+      <p class="meta">Вход по приглашению сохранится в этом браузере. На другом устройстве понадобится новая ссылка.</p>
+      <p class="meta hosted-email-feedback" role="status" hidden></p>
+    </form>`;
+  } catch (error) {
+    return `<p class="sub" role="status">${esc(error.message || 'Не удалось открыть приглашение.')}</p>`;
+  }
+}
+
+export function bindGuestInvitation(form) {
+  if (!form) return;
+  const submit=form.querySelector('button[type="submit"]');
+  const status=form.querySelector('[role="status"]');
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if (submit.disabled) return;
+    submit.disabled=true;
+    status.hidden=true;
+    try {
+      const {studioId}=await request('guest-accept',{token:tokenInLocation(),name:form.elements.name.value});
+      try { sessionStorage.removeItem(pendingKey); } catch { /* Storage is optional. */ }
+      location.replace('/?studio='+encodeURIComponent(studioId));
+    } catch (error) {
+      status.textContent=error.message || 'Не удалось подключиться к студии.';
+      status.hidden=false;
+      submit.disabled=false;
+    }
+  });
+}
+
 export async function loadInvitationInbox() {
   if (!hosted()) return;
   const token=tokenInLocation();
@@ -147,7 +185,7 @@ export function bindInvitations() {
           const destination=name?`в студию «${name}» в Yatam`:'в студию в Yatam';
           output.querySelector('textarea').value=[
             `Привет! Приглашаю тебя ${destination}. Твоя роль — «${roles[role]}».`,
-            'Чтобы присоединиться, открой ссылку и прими приглашение:',
+            'Чтобы присоединиться, открой ссылку и введи имя или войди в свой аккаунт Yatam:',
             location.origin+'/#invite/'+result.token,
             'Ссылка одноразовая и действует 7 дней.',
           ].join('\n\n');

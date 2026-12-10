@@ -90,7 +90,7 @@ export async function emailAuthRoute(request,origin,env,getDatabase,network,issu
   if (input?.action==='verify') return verifyCode(await getDatabase(env),request,input,env,issueSession);
   if (input?.action!=='send') return failure('Неизвестное действие.',400);
   const email=typeof input.email==='string'?input.email.trim().toLowerCase():'';
-  if (email.length>254 || !/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(email)) {
+  if (email.length>254 || email.endsWith('.invalid') || !/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(email)) {
     return failure('Укажи рабочий адрес электронной почты.',400);
   }
   return sendCode(await getDatabase(env),request,email,env,network);

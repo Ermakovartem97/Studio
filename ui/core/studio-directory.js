@@ -81,11 +81,12 @@ export function studioStartScreen() {
   const archived=studios.filter(studio=>studio.role==='creator' && studio.archived);
   const inbox=inviteInbox();
   const hosted=document.documentElement.dataset.hosting==='vercel';
+  const guest=document.documentElement.hasAttribute('data-guest-session');
   return `<section class="studio-welcome">
-    <header class="page-head"><div><h1>Твои студии</h1><p class="sub">Создай пространство для своей команды или открой студию по приглашению.</p></div></header>
+    <header class="page-head"><div><h1>Твои студии</h1><p class="sub">${guest?'Открой доступную студию или прими новое приглашение.':'Создай пространство для своей команды или открой студию по приглашению.'}</p></div></header>
     <div class="studio-welcome-grid">
-      <article class="card"><h2>Создать свою студию</h2><p class="sub">Пустое пространство, где ты сможешь добавить свою команду и настроить модули.</p>
-        ${button('Создать студию','','data-studio-create','primary')}</article>
+      ${guest?'':`<article class="card"><h2>Создать свою студию</h2><p class="sub">Пустое пространство, где ты сможешь добавить свою команду и настроить модули.</p>
+        ${button('Создать студию','','data-studio-create','primary')}</article>`}
       <article class="card"><h2>Подключиться к студии</h2>
         ${invited.length || inbox ? `<div class="studio-welcome-list" aria-label="По приглашению">${inbox}${studioOptions(invited)}</div>` :
           `<p class="sub">Приглашения появятся здесь. Попроси создателя дать доступ на твой email${hosted?' или прислать ссылку':''}.</p>

@@ -37,7 +37,11 @@ async function getStudioAccess(db,id,email,initialCreator) {
 async function studioAccessResponse(db,access,email) {
   const {creator,...result}=access;
   if (studioManagers.has(access.role) && !access.archived) {
-    const {results}=await db.prepare('SELECT email, role FROM studio_members WHERE studio_id = ? ORDER BY email').bind(access.id).all();
+    const {results}=await db.prepare(`SELECT m.email, m.role, json_extract(p.payload,'$.name') AS name,
+      p.user_id IS NOT NULL AS guest FROM studio_members m
+      LEFT JOIN personal_profiles p ON m.email LIKE '%@guests.yatam.invalid'
+        AND p.user_id='guest:' || substr(m.email,1,instr(m.email,'@')-1)
+      WHERE m.studio_id=? ORDER BY m.email`).bind(access.id).all();
     result.members=[{email:creator,role:'creator',self:email===creator},...results.map(member=>({...member,self:member.email===email}))];
   }
   return json(result);

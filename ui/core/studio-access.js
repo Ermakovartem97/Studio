@@ -65,9 +65,9 @@ export function teamPanel() {
       <label>Роль<select data-team-role>${options(assignable,'member')}</select></label>
       ${button('Дать доступ','','data-team-action="grant"','primary')}
     </div>
-    <ul class="studio-member-list">${studioAccess.members.map(member=>`<li><div><strong>${esc(member.email)}</strong>${member.self?'<small>Ты</small>':''}</div>
+    <ul class="studio-member-list">${studioAccess.members.map(member=>`<li><div><strong>${esc(member.guest?member.name || 'Гость':member.email)}</strong>${member.self?'<small>Ты</small>':member.guest?'<small>По ссылке</small>':''}</div>
       ${member.self || member.role==='creator' ? `<span class="pill">${roleNames[member.role]}</span>` :
-        `<select data-team-member="${esc(member.email)}" aria-label="Роль · ${esc(member.email)}">${options(assignable,member.role)}</select>
+        `<select data-team-member="${esc(member.email)}" aria-label="Роль · ${esc(member.guest?member.name || 'Гость':member.email)}">${options(assignable,member.role)}</select>
          ${button('Убрать доступ','',`data-team-action="revoke" data-email="${esc(member.email)}"`,'quiet')}`}</li>`).join('')}</ul>
     <details class="studio-role-guide"><summary>Что разрешает каждая роль</summary><dl>
       <div><dt>Создатель</dt><dd>Полный доступ, включая удаление и восстановление студии.</dd></div>

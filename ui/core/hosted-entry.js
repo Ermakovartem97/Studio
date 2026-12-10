@@ -1,8 +1,8 @@
 import { $, esc, main } from './ui.js';
-import { carryInvitation } from './invitations.js';
+import { bindGuestInvitation, carryInvitation, renderGuestInvitation } from './invitations.js';
 
 function emailForm() {
-  return `<form class="hosted-email-form">
+  return `<form class="hosted-email-form" id="email-login">
     <div data-email-address><label>Email<input name="email" type="email" autocomplete="email" maxlength="254" required></label></div>
     <div data-email-code hidden><label>Код из письма<input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" disabled required></label></div>
     <p class="meta hosted-email-feedback" role="status" hidden></p>
@@ -61,6 +61,7 @@ export async function showHostedEntry() {
   const access=await response?.json().catch(()=>null);
   if (access?.provider!=='github') return false;
   document.documentElement.dataset.hosting='vercel';
+  document.documentElement.toggleAttribute('data-guest-session',Boolean(access.guest));
   carryInvitation(access.authenticated);
   if (access.authenticated) {
     $('.top-actions').insertAdjacentHTML('beforeend',`<form action="/api/auth/logout" method="post">
@@ -80,11 +81,14 @@ export async function showHostedEntry() {
       'Владелец ещё настраивает развёртывание.');
   document.documentElement.classList.add('hosted-login');
   const target='/api/auth/login'+(studio?'?studio='+encodeURIComponent(studio):'');
+  const invitation=access.ready && !access.unavailable ? await renderGuestInvitation() : '';
   main.innerHTML=`<section class="card hosted-login-card">
     <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
-    <h1>Yatam</h1><p class="sub">${esc(message)}</p>
+    <h1>${invitation?'Приглашение в студию':'Yatam'}</h1>
+    ${invitation || `<p class="sub">${esc(message)}</p>`}
     ${access.ready && !access.unavailable?`${access.emailLogin?emailForm():''}
-      <a class="button ${access.emailLogin?'':'primary'}" href="${esc(target)}">Войти через GitHub</a>`:''}</section>`;
-  bindEmailForm(main.querySelector('.hosted-email-form'));
+      <a class="button ${access.emailLogin || invitation?'':'primary'}" href="${esc(target)}">Войти через GitHub</a>`:''}</section>`;
+  bindEmailForm(main.querySelector('#email-login'));
+  bindGuestInvitation(main.querySelector('#guest-invitation'));
   return true;
 }
