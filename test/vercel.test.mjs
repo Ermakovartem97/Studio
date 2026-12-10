@@ -1,8 +1,41 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createClient } from '@libsql/client';
+import nodemailer from 'nodemailer';
 import { migrate, workerDatabase } from '../server/vercel-db.mjs';
 import { createVercelHandler } from '../server/vercel-handler.mjs';
+
+test('a configured Gmail sender can deliver a code without Resend',async t=>{
+  const client=createClient({url:'file::memory:'});
+  t.after(()=>client.close());
+  await migrate(client);
+  const db=workerDatabase(client);
+  const origin='https://studio.example.test';
+  const env={STUDIO_URL:origin,TURSO_DATABASE_URL:'file:test.db',TURSO_AUTH_TOKEN:'test',
+    GITHUB_CLIENT_ID:'test',GITHUB_CLIENT_SECRET:'test',STUDIO_OWNER_GITHUB_ID:'1',
+    GMAIL_SMTP_USER:'fixture@gmail.com',GMAIL_SMTP_APP_PASSWORD:'abcd efgh ijkl mnop'};
+  const email='recipient@example.test';
+  const smtp=t.mock.method(nodemailer,'createTransport',options=>{
+    assert.equal(options.host,'smtp.gmail.com');
+    assert.equal(options.secure,true);
+    assert.deepEqual(options.auth,{user:env.GMAIL_SMTP_USER,pass:'abcdefghijklmnop'});
+    return {sendMail:async message=>{
+      assert.deepEqual(message.from,{name:'Yatam',address:env.GMAIL_SMTP_USER});
+      assert.equal(message.to,email);
+      assert.match(message.text,/\b\d{8}\b/);
+      return {accepted:[email]};
+    }};
+  });
+  const handle=createVercelHandler({env,database:async()=>db});
+  assert.equal((await (await handle(new Request(origin+'/api/auth/session'))).json()).emailLogin,true);
+  const response=await handle(new Request(origin+'/api/auth/email',{
+    method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
+    body:JSON.stringify({action:'send',email}),
+  }));
+  assert.equal(response.status,200);
+  assert.match((await response.json()).challenge,/^[A-Za-z0-9_-]{43}$/);
+  assert.equal(smtp.mock.callCount(),1);
+});
 
 test('GitHub users can create isolated studios, accept invitations and customise their imported profiles',async t=>{
   const client=createClient({url:'file::memory:'});
