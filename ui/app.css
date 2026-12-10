@@ -740,9 +740,11 @@ dialog:has(.command-panel) { margin-top: min(15vh,110px); max-width: min(94vw,57
 .studio-invitation-card .button + .button { margin-left:6px }
 .studio-invitation-card [data-invite-feedback] { margin-top:10px }
 .studio-invitation-settings summary { cursor:pointer; font-weight:550; color:var(--ink) }
-.studio-invite-actions,.studio-invite-link { display:flex; flex-wrap:wrap; gap:7px 10px; align-items:center; margin:9px 0 }
-.studio-invite-link[hidden] { display:none }
-.studio-invite-link label { flex:1 1 190px }
+.studio-invite-actions { display:flex; flex-wrap:wrap; align-items:end; gap:7px 10px; margin:9px 0 }
+.studio-invite-message { display:grid; justify-items:start; gap:7px; margin:9px 0; max-width:540px }
+.studio-invite-message[hidden] { display:none }
+.studio-invite-message label { width:100% }
+.studio-invite-message textarea { resize:vertical }
 .studio-invitation-settings [data-invite-feedback] { margin:8px 0 }
 .github-setup,.github-connection,.github-feed { padding:14px }
 .github-setup { max-width:540px }

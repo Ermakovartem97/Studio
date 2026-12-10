@@ -61,16 +61,17 @@ async function createInvitation(input,db,session,network) {
     if (recipient.id===session.github_id) return failure('У тебя уже есть доступ к этой студии.',409);
   }
   const token=recipient?null:randomBytes(32).toString('base64url');
+  const id=randomUUID();
   const now=Date.now(), expiresAt=now+7*24*60*60*1000;
   const result=await db.prepare(`INSERT INTO studio_invitations
     (id,studio_id,issuer_email,github_id,github_login,token_hash,role,expires_at)
     SELECT ?,?,?,?,?,?,?,? WHERE ${permission('?','?')}
     AND (SELECT count(*) FROM studio_invitations i WHERE i.studio_id=? AND ${available})<50
     AND (? IS NULL OR NOT EXISTS (SELECT 1 FROM studio_invitations i WHERE i.studio_id=? AND i.github_id=? AND ${available}))`)
-    .bind(randomUUID(),studio,session.email,recipient?.id??null,recipient?.login??null,token?hash(token):null,role,expiresAt,
+    .bind(id,studio,session.email,recipient?.id??null,recipient?.login??null,token?hash(token):null,role,expiresAt,
       studio,session.email,session.email,studio,now,recipient?.id??null,studio,recipient?.id??null,now).run();
   if (!result.meta.changes) return failure('Приглашение уже есть, достигнут лимит или права изменились.',409);
-  return json({token,login:recipient?.login,expiresAt},201);
+  return json({id,token,login:recipient?.login,expiresAt},201);
 }
 
 async function useInvitation(input,db,session) {

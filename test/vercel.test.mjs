@@ -161,10 +161,11 @@ test('GitHub users can create isolated studios, accept invitations and customise
   assert.equal((await (await call('/api/access?studio=main',{cookie:other})).json()).role,'viewer');
   assert.deepEqual((await (await call('/api/invitations',{cookie:other})).json()).invitations,[]);
 
-  const {token}=await (await invite(owner,'create',{studio:'main',role:'member'})).json();
+  const {id:linkId,token}=await (await invite(owner,'create',{studio:'main',role:'member'})).json();
   assert.match(token,/^[a-zA-Z0-9_-]{43}$/);
   const list=await (await call('/api/invitations?studio=main',{cookie:owner})).json();
   assert.equal(list.invitations.length,1);
+  assert.equal(list.invitations[0].id,linkId);
   assert.ok(!JSON.stringify(list).includes(token));
   assert.equal((await (await invite(guest,'inspect',{token})).json()).invitation.role,'member');
   const newcomer=session(await login('newcomer'));

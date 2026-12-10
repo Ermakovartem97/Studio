@@ -1,5 +1,5 @@
 import { button, esc, options } from './ui.js';
-import { roleNames, studioEndpoint } from './studio-directory.js';
+import { currentStudio, roleNames, studioEndpoint } from './studio-directory.js';
 
 const pendingKey='studio.invitation';
 const tokenFormat=/^[A-Za-z0-9_-]{43}$/;
@@ -64,19 +64,21 @@ export function invitationScreen() {
 export function teamInvitationsPanel() {
   return `<section class="studio-team-section">
     <details class="studio-invitation-settings" data-invite-manager>
-      <summary>Приглашения по GitHub и ссылке</summary>
+      <summary>Пригласить в студию</summary>
+      <div class="studio-invite-actions">
+        <label>Роль по ссылке<select data-invite-link-role>${options({member:roles.member,viewer:roles.viewer},'member')}</select></label>
+        ${button('Создать приглашение','','data-invite-create="link"','primary')}
+      </div>
+      <div class="studio-invite-message" data-invite-output hidden>
+        <label>Текст приглашения<textarea rows="5" readonly data-invite-message></textarea></label>
+        ${button('Скопировать текст','','data-invite-copy','quiet')}
+      </div>
+      <p class="meta" data-invite-feedback role="status" hidden></p>
       <div class="studio-team-add">
         <label>Ник GitHub<input type="text" data-invite-login maxlength="40" placeholder="@username" autocomplete="off"></label>
         <label>Роль<select data-invite-role>${options(roles,'member')}</select></label>
         ${button('Пригласить по нику','','data-invite-create="github"','primary')}
       </div>
-      <div class="studio-invite-actions">${button('Создать одноразовую ссылку','','data-invite-create="link"','quiet')}
-        <span class="meta">Срок действия — 7 дней. Для ссылки доступны «Участник» и «Просмотр».</span></div>
-      <div class="studio-invite-link" data-invite-output hidden>
-        <label><span class="sr-only">Пригласительная ссылка</span><input type="text" readonly data-invite-url></label>
-        ${button('Скопировать','','data-invite-copy','quiet')}
-      </div>
-      <p class="meta" data-invite-feedback role="status" hidden></p>
       <ul class="studio-member-list" data-invite-list></ul>
     </details>
   </section>`;
@@ -118,27 +120,40 @@ export function bindInvitations() {
         return;
       }
       if (inviteCopy!==undefined) {
-        const field=panel.querySelector('[data-invite-url]');
-        try { await navigator.clipboard.writeText(field.value); feedback(control,'Ссылка скопирована'); }
-        catch { field.select(); feedback(control,'Скопируй выделенную ссылку.'); }
+        const field=panel.querySelector('[data-invite-message]');
+        try { await navigator.clipboard.writeText(field.value); feedback(control,'Текст скопирован'); }
+        catch { field.select(); feedback(control,'Скопируй выделенный текст.'); }
         return;
       }
       if (inviteRevoke) {
         await request('revoke',{id:inviteRevoke});
-        panel.querySelector('[data-invite-output]').hidden=true;
-        panel.querySelector('[data-invite-url]').value='';
+        const output=panel.querySelector('[data-invite-output]');
+        if (output.dataset.inviteId===inviteRevoke) {
+          output.hidden=true;
+          output.querySelector('textarea').value='';
+          delete output.dataset.inviteId;
+        }
         feedback(control,'Приглашение отозвано');
       } else {
         const loginField=panel.querySelector('[data-invite-login]');
         const login=inviteCreate==='github'?loginField.value.trim():'';
-        const role=panel.querySelector('[data-invite-role]').value;
+        const role=panel.querySelector(inviteCreate==='github'?'[data-invite-role]':'[data-invite-link-role]').value;
         if (inviteCreate==='github' && !login) { loginField.focus(); feedback(control,'Укажи ник GitHub.'); return; }
         const studio=new URL(location.href).searchParams.get('studio');
         const result=await request('create',{studio,login,role});
         if (result.token) {
-          panel.querySelector('[data-invite-url]').value=location.origin+'/#invite/'+result.token;
-          panel.querySelector('[data-invite-output]').hidden=false;
-          feedback(control,'Скопируй ссылку и передай её одному человеку.');
+          const output=panel.querySelector('[data-invite-output]');
+          const name=currentStudio()?.name;
+          const destination=name?`в студию «${name}» в Yatam`:'в студию в Yatam';
+          output.querySelector('textarea').value=[
+            `Привет! Приглашаю тебя ${destination}. Твоя роль — «${roles[role]}».`,
+            'Чтобы присоединиться, открой ссылку и прими приглашение:',
+            location.origin+'/#invite/'+result.token,
+            'Ссылка одноразовая и действует 7 дней.',
+          ].join('\n\n');
+          output.dataset.inviteId=result.id;
+          output.hidden=false;
+          feedback(control,'Скопируй сообщение и отправь тому, кого приглашаешь.');
         } else {
           loginField.value='';
           feedback(control,'Приглашение появится у @'+result.login+' после входа.');
