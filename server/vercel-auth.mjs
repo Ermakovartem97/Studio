@@ -7,9 +7,8 @@ const random=()=>randomBytes(32).toString('base64url');
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const validToken=value=>typeof value==='string' && /^[A-Za-z0-9_-]{43}$/.test(value);
 const allowedStudio=value=>value==='main' || /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value ?? '') ? value : '';
-const allowedEmail=(alias)=>`(EXISTS (SELECT 1 FROM studios s WHERE s.creator_email=${alias}.email)
-  OR EXISTS (SELECT 1 FROM studio_members m JOIN studios s ON s.id=m.studio_id
-    WHERE m.email=${alias}.email AND s.archived=0))`;
+const githubHeaders={Accept:'application/vnd.github+json','User-Agent':'Studio'};
+const githubName=user=>[user?.name,user?.login].find(value=>typeof value==='string' && value.trim())?.trim().slice(0,60) ?? '';
 
 function cookie(name,value,age) {
   return `${name}=${value}; Path=/; Max-Age=${age}; Secure; HttpOnly; SameSite=Lax`;
@@ -29,8 +28,24 @@ function redirect(location,cookies=[]) {
 export async function activeSession(db,request) {
   const token=readCookie(request,sessionName);
   if (!validToken(token)) return null;
-  return await db.prepare(`SELECT a.user_id, a.email FROM studio_auth_sessions a
-    WHERE a.token_hash=? AND a.expires_at>? AND ${allowedEmail('a')}`).bind(digest(token),Date.now()).first();
+  return await db.prepare(`SELECT s.user_id, s.email, a.display_name FROM studio_auth_sessions s
+    JOIN studio_auth_accounts a ON a.email=s.email AND a.user_id=s.user_id
+    WHERE s.token_hash=? AND s.expires_at>?`).bind(digest(token),Date.now()).first();
+}
+
+export async function sessionGitHubProfile(db,session,network) {
+  const id=/^github:([1-9][0-9]*)$/.exec(session.user_id)?.[1];
+  if (!id) return;
+  let name=session.display_name;
+  if (!name) {
+    const user=await network('https://api.github.com/user/'+id,{
+      headers:githubHeaders,signal:AbortSignal.timeout(2500),
+    }).then(response=>response.ok?response.json():null).catch(()=>null);
+    if (String(user?.id)===id) name=githubName(user);
+    if (name) await db.prepare("UPDATE studio_auth_accounts SET display_name=? WHERE email=? AND user_id=? AND display_name=''")
+      .bind(name,session.email,session.user_id).run();
+  }
+  return {id,name};
 }
 
 function startLogin(url,origin,env) {
@@ -54,14 +69,14 @@ async function githubIdentity(code,verifier,origin,env,network) {
   if (!exchange.ok) return;
   const {access_token:token}=await exchange.json();
   if (typeof token!=='string' || !token) return;
-  const headers={Accept:'application/vnd.github+json',Authorization:'Bearer '+token,'User-Agent':'Studio'};
+  const headers={...githubHeaders,Authorization:'Bearer '+token};
   const [user,emails]=await Promise.all(['/user','/user/emails'].map(async path=>{
     const result=await network('https://api.github.com'+path,{headers,signal:AbortSignal.timeout(6000)});
     return result.ok ? result.json() : null;
   }));
   const email=Array.isArray(emails) && emails.find(item=>item.primary===true && item.verified===true)?.email;
   if (!Number.isSafeInteger(user?.id) || typeof email!=='string' || !email.includes('@')) return;
-  return {id:String(user.id),email:email.trim().toLowerCase()};
+  return {id:String(user.id),email:email.trim().toLowerCase(),name:githubName(user)};
 }
 
 async function finishLogin(request,url,origin,env,getDatabase,network) {
@@ -75,17 +90,19 @@ async function finishLogin(request,url,origin,env,getDatabase,network) {
   if (!identity) return result('invalid');
   const db=await getDatabase(env);
   const userId='github:'+identity.id;
+  await db.prepare(`INSERT INTO studio_auth_accounts (email,user_id,display_name) VALUES (?,?,?)
+    ON CONFLICT(email) DO UPDATE SET display_name=excluded.display_name
+    WHERE studio_auth_accounts.user_id=excluded.user_id AND excluded.display_name<>''`)
+    .bind(identity.email,userId,identity.name).run();
   if (identity.id===env.STUDIO_OWNER_GITHUB_ID) {
-    await db.prepare("UPDATE studios SET creator_email=? WHERE id='main' AND creator_email IS NULL").bind(identity.email).run();
+    await db.prepare(`UPDATE studios SET creator_email=? WHERE id='main' AND creator_email IS NULL
+      AND EXISTS (SELECT 1 FROM studio_auth_accounts WHERE email=? AND user_id=?)`).bind(identity.email,identity.email,userId).run();
   }
-  await db.prepare(`INSERT OR IGNORE INTO studio_auth_accounts (email,user_id)
-    SELECT candidate.email, ? FROM (SELECT ? AS email) candidate WHERE ${allowedEmail('candidate')}`)
-    .bind(userId,identity.email).run();
   const token=random();
   const saved=await db.prepare(`INSERT INTO studio_auth_sessions (token_hash,user_id,email,expires_at)
-    SELECT ?, a.user_id, a.email, ? FROM studio_auth_accounts a WHERE a.email=? AND a.user_id=? AND ${allowedEmail('a')}`)
+    SELECT ?, a.user_id, a.email, ? FROM studio_auth_accounts a WHERE a.email=? AND a.user_id=?`)
     .bind(digest(token),Date.now()+week*1000,identity.email,userId).run();
-  if (!saved.meta.changes) return result('invite');
+  if (!saved.meta.changes) return result('account');
   const old=readCookie(request,sessionName);
   if (validToken(old)) await db.prepare('DELETE FROM studio_auth_sessions WHERE token_hash=?').bind(digest(old)).run();
   await db.prepare('DELETE FROM studio_auth_sessions WHERE expires_at<=?').bind(Date.now()).run();

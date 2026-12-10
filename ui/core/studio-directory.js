@@ -20,7 +20,8 @@ export const studioEndpoint = path => `${path}?studio=${encodeURIComponent(selec
 
 function studioUrl(id,hash='') {
   const target=new URL(location.href);
-  target.searchParams.set('studio',id);
+  if (id) target.searchParams.set('studio',id);
+  else target.searchParams.delete('studio');
   target.hash=hash;
   return target;
 }
@@ -39,6 +40,11 @@ export async function loadStudioDirectory() {
     ({studios}=await requestDirectory());
     let remembered;
     try { remembered=localStorage.getItem(lastStudioKey); } catch { /* Optional preference. */ }
+    if (location.hash==='#start' || document.documentElement.dataset.hosting==='vercel' &&
+      !requested && !location.hash && !studios.some(studio=>studio.id===remembered && !studio.archived)) {
+      history.replaceState(null,'',studioUrl('','start'));
+      return;
+    }
     selectedStudioId=requested ?? studios.find(studio=>studio.id===remembered && !studio.archived)?.id
       ?? studios.find(studio=>!studio.archived)?.id ?? studios[0]?.id ?? '';
     if (currentStudio()) {
@@ -55,6 +61,30 @@ export function updateDirectoryStudio(access) {
   renderStudioSwitcher();
 }
 
+function studioOptions(entries) {
+  return entries.map(entry=>`<button class="studio-switch-item" type="button" data-studio-switch="${esc(entry.id)}"
+    ${entry.id===selectedStudioId?'aria-current="true"':''}><span>${esc(entry.name)}</span><small>${entry.archived?'Удалена':roleNames[entry.role]}</small></button>`).join('');
+}
+
+export function studioStartScreen() {
+  if (directoryError) return `<section class="page-head"><div><h1>Твои студии</h1><p class="sub">${esc(directoryError)}</p></div></section>`;
+  const invited=studios.filter(studio=>studio.role!=='creator' && !studio.archived);
+  const owned=studios.filter(studio=>studio.role==='creator');
+  return `<section class="studio-welcome">
+    <header class="page-head"><div><h1>Твои студии</h1><p class="sub">Создай пространство для своей команды или открой студию по приглашению.</p></div></header>
+    <div class="studio-welcome-grid">
+      <article class="card"><h2>Создать свою студию</h2><p class="sub">Пустое пространство, где ты сможешь добавить свою команду и настроить модули.</p>
+        ${button('Создать студию','','data-studio-create','primary')}</article>
+      <article class="card"><h2>Подключиться к студии</h2>
+        ${invited.length ? `<div class="studio-welcome-list" aria-label="По приглашению">${studioOptions(invited)}</div>` :
+          `<p class="sub">Попроси создателя добавить основной подтверждённый email из твоего аккаунта${document.documentElement.dataset.hosting==='vercel'?' GitHub':''}.</p>
+          ${button('Проверить приглашения','','data-studio-check','quiet')}`}
+      </article>
+    </div>
+    ${owned.length?`<section class="card studio-welcome-owned"><h2>Мои студии</h2><div class="studio-welcome-list">${studioOptions(owned)}</div></section>`:''}
+  </section>`;
+}
+
 export function renderStudioSwitcher() {
   const picker=$('#studio-switcher');
   const active=currentStudio();
@@ -62,8 +92,7 @@ export function renderStudioSwitcher() {
   const groups=[['Мои студии',studios.filter(studio=>studio.role==='creator')],
     ['По приглашению',studios.filter(studio=>studio.role!=='creator')]];
   picker.querySelector('.studio-switcher-list').innerHTML=groups.map(([label,entries])=>entries.length ? `<section>
-    <h2>${label}</h2>${entries.map(entry=>`<button type="button" class="studio-switch-item" data-studio-switch="${esc(entry.id)}" ${entry.id===selectedStudioId?'aria-current="true"':''}>
-     <span>${esc(entry.name)}</span><small>${entry.archived?'Удалена':roleNames[entry.role]}</small></button>`).join('')}</section>`:'').join('');
+    <h2>${label}</h2>${studioOptions(entries)}</section>`:'').join('');
 }
 
 export function bindStudioDirectory() {
@@ -80,6 +109,11 @@ export function bindStudioDirectory() {
     picker.querySelector('summary').focus();
   });
   document.addEventListener('click',event=>{
+    if (event.target.closest('[data-studio-directory]')) {
+      if (canLeaveStudio()) location.assign(studioUrl('','start'));
+      return;
+    }
+    if (event.target.closest('[data-studio-check]')) { location.reload(); return; }
     const change=event.target.closest('[data-studio-switch]');
     if (change) {
       const id=change.dataset.studioSwitch;

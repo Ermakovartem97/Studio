@@ -19,10 +19,11 @@ function validAvatarPhoto(value) {
     : signature.startsWith('\xff\xd8\xff');
 }
 
-async function personalProfile(request, db, userId) {
+async function personalProfile(request, db, userId, github) {
   if (request.method === 'GET') {
     const row = await db.prepare('SELECT revision, payload FROM personal_profiles WHERE user_id = ?').bind(userId).first();
-    return json(row ? { revision: row.revision, profile: JSON.parse(row.payload) } : { revision: 0, profile: null });
+    const profile=row ? JSON.parse(row.payload) : github ? {name:github.name,avatar:'github'} : null;
+    return json({revision:row?.revision ?? 0,profile,github});
   }
 
   const body = await request.text();
@@ -82,7 +83,7 @@ export default {
           return json({ message: 'Ожидался JSON.' }, 415);
         }
       }
-      if (url.pathname==='/api/profile') return await personalProfile(request,db,userId);
+      if (url.pathname==='/api/profile') return await personalProfile(request,db,userId,env.STUDIO_GITHUB_PROFILE);
       if (url.pathname==='/api/studios') {
         if (request.method==='GET') return await listStudios(db,email,initialCreator);
         const body=await request.text();

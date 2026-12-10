@@ -8,11 +8,13 @@ import { enabledModules } from './modules.js';
 const defaults={name:'',role:'',bio:'',accent:'violet',startPage:'',reduceMotion:false,searchShortcut:true,widgets:['date','clock']};
 
 let profile={...defaults};
+let githubProfile;
 let revision=0;
 let ready=false;
 let loading=false;
 let pendingSave=Promise.resolve();
 let profilePanel='details';
+const appearanceFor=value=>profileAppearance({...value,githubId:githubProfile?.id});
 
 async function request(method, body) {
   const response=await fetch('/api/profile',{
@@ -21,6 +23,7 @@ async function request(method, body) {
   });
   const result=await response.json().catch(()=>({}));
   if (!response.ok) throw new Error(result.message || 'Не удалось открыть личный кабинет.');
+  if (method==='GET') githubProfile=result.github;
   profile={...defaults,...result.profile};
   revision=result.revision;
   ready=true;
@@ -57,7 +60,7 @@ export function renderProfileRail(active, searchable) {
   control.toggleAttribute('aria-current',active);
   if (active) control.setAttribute('aria-current','page');
   const name=profile.name || 'Личный кабинет';
-  const appearance=profileAppearance(profile);
+  const appearance=appearanceFor(profile);
   control.setAttribute('aria-label','Личный кабинет'+(profile.name ? ' · '+profile.name : ''));
   control.innerHTML=`<span class="profile-avatar" style="--avatar-color:${appearance.avatarColor}" aria-hidden="true">${avatarContent(appearance)}</span>
     <span class="profile-shortcut-copy"><strong>${esc(name)}</strong><small>${esc(profile.role || 'Настройки аккаунта')}</small></span><span class="profile-chevron" aria-hidden="true"></span>`;
@@ -79,7 +82,7 @@ function startPageOptions(modules,selected) {
 
 export function profilePage(modules,requestedPanel) {
   if (!ready) return heading('Личный кабинет','')+`<section class="card profile-unavailable"><p>Не удалось загрузить личный кабинет.</p><button class="button" type="button" id="profile-retry">Повторить</button><p class="profile-error" role="alert" hidden></p></section>`;
-  const appearance=profileAppearance(profile);
+  const appearance=appearanceFor(profile);
   if (requestedPanel==='modules' && canManageStudio()) profilePanel=requestedPanel;
   const activePanel=studioAccess.archived?'team':!canManageStudio() && ['team','modules'].includes(profilePanel)?'details':profilePanel;
   const hidden=panel=>panel===activePanel?'':'hidden';
@@ -103,6 +106,7 @@ export function profilePage(modules,requestedPanel) {
         <div class="profile-fields">
           ${avatarControls(appearance)}
           <label class="profile-setting">Имя<input name="name" autocomplete="name" maxlength="60" placeholder="Как к тебе обращаться" value="${esc(profile.name)}"></label>
+          ${githubProfile?.name && githubProfile.name!==profile.name ? '<div class="profile-github-name"><button class="text-btn" type="button" data-github-name>Взять имя из GitHub</button></div>' : ''}
           <label class="profile-setting">Роль<input name="role" autocomplete="organization-title" maxlength="80" placeholder="Например, разработчик" value="${esc(profile.role)}"></label>
           <label class="profile-setting profile-text-setting">О себе<textarea name="bio" maxlength="280" rows="2" placeholder="Чем ты занимаешься в студии?">${esc(profile.bio)}</textarea></label>
         </div>
@@ -145,7 +149,7 @@ function updateProfilePreview(form) {
     if (form.elements[key].validity.valid) picker.value=draft[key];
     else draft[key]=picker.value;
   }
-  const value=profileAppearance(draft);
+  const value=appearanceFor(draft);
   form.querySelector('#profile-preview-name').textContent=value.name || 'Твоё имя';
   const avatar=form.querySelector('#profile-preview-avatar');
   const content=avatarContent(value);
@@ -250,6 +254,13 @@ export function bindProfile({refresh,renderRail}) {
   });
 
   main.addEventListener('click',async event=>{
+    const githubName=event.target.closest('[data-github-name]');
+    if (githubName && githubProfile?.name) {
+      githubName.form.elements.name.value=githubProfile.name;
+      updateProfilePreview(githubName.form);
+      githubName.form.elements.name.focus();
+      return;
+    }
     const removeAvatar=event.target.closest('[data-avatar-remove]');
     if (removeAvatar) {
       const form=removeAvatar.form;

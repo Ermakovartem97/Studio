@@ -1,6 +1,6 @@
 import worker from '../dist/server/index.js';
 import { getDatabase } from './vercel-db.mjs';
-import { activeSession, authRoute } from './vercel-auth.mjs';
+import { activeSession, authRoute, sessionGitHubProfile } from './vercel-auth.mjs';
 
 const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store'}});
 
@@ -24,7 +24,9 @@ export function createVercelHandler({env=process.env,database=getDatabase,networ
       const headers=new Headers(request.headers);
       headers.set('oai-authenticated-user-id',session.user_id);
       headers.set('oai-authenticated-user-email',session.email);
-      return worker.fetch(new Request(request,{headers}),{DB:db,STUDIO_EMPTY_START:true});
+      const github=url.pathname==='/api/profile' && request.method==='GET'
+        ? await sessionGitHubProfile(db,session,network) : undefined;
+      return worker.fetch(new Request(request,{headers}),{DB:db,STUDIO_EMPTY_START:true,STUDIO_GITHUB_PROFILE:github});
     } catch (error) {
       // Avoid recording OAuth codes, cookies or provider connection strings.
       console.error('Studio request failed:',error.name);

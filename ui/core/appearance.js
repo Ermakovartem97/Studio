@@ -11,9 +11,11 @@ export function profileAppearance(value) {
   const fallback=legacyColors[value.accent] ?? legacyColors.violet;
   const color=key=>/^#[0-9a-f]{6}$/i.test(value[key]) ? value[key] : fallback;
   const photo=typeof value.avatarPhoto==='string' && value.avatarPhoto.length<=maxImageLength && imageFormat.test(value.avatarPhoto) ? value.avatarPhoto : '';
+  const github=/^[1-9][0-9]*$/.test(value.githubId ?? '') ? 'https://avatars.githubusercontent.com/u/'+value.githubId+'?s=192&v=4' : '';
   return {
-    ...value,avatarPhoto:photo,
-    avatar:photo && value.avatar==='photo' ? 'photo' : Object.hasOwn(avatars,value.avatar) ? value.avatar : 'initials',
+    ...value,avatarPhoto:photo,githubAvatar:github,
+    avatar:photo && value.avatar==='photo' ? 'photo' : github && value.avatar==='github' ? 'github' :
+      Object.hasOwn(avatars,value.avatar) ? value.avatar : 'initials',
     cover:Object.hasOwn(covers,value.cover) ? value.cover : 'glow',
     theme:Object.hasOwn(themes,value.theme) ? value.theme : 'standard',
     avatarColor:color('avatarColor'),coverColor:color('coverColor'),
@@ -21,7 +23,7 @@ export function profileAppearance(value) {
 }
 
 export function avatarContent(value) {
-  if (value.avatar==='photo') return `<img class="profile-avatar-photo" alt="" src="${esc(value.avatarPhoto)}">`;
+  if (value.avatar==='photo' || value.avatar==='github') return `<img class="profile-avatar-photo" alt="" src="${esc(value.avatar==='github'?value.githubAvatar:value.avatarPhoto)}">`;
   if (value.avatar!=='initials') return avatars[value.avatar][1];
   return esc(value.name.trim().split(/\s+/).slice(0,2).map(word=>[...word][0] || '').join('').toLocaleUpperCase('ru-RU') || 'Я');
 }
@@ -29,6 +31,7 @@ export function avatarContent(value) {
 export function avatarControls(value) {
   return `<fieldset class="appearance-group"><legend>Аватар</legend><div class="avatar-options">
     ${Object.entries(avatars).map(([id,[label,symbol]])=>`<label class="avatar-choice" title="${label}"><input type="radio" name="avatar" value="${id}" ${id===value.avatar?'checked':''}><span aria-hidden="true">${symbol || 'Аа'}</span><span class="sr-only">${label}</span></label>`).join('')}
+    ${value.githubAvatar?`<label class="avatar-choice" title="Фото из GitHub"><input type="radio" name="avatar" value="github" ${value.avatar==='github'?'checked':''}><span aria-hidden="true"><img class="profile-avatar-photo" alt="" src="${esc(value.githubAvatar)}"></span><span class="sr-only">Фото из GitHub</span></label>`:''}
     <label class="avatar-choice avatar-personal" ${value.avatarPhoto?'':'hidden'} title="Моё фото"><input type="radio" name="avatar" value="photo" ${value.avatar==='photo'?'checked':''}><span aria-hidden="true"><img class="profile-avatar-photo" alt="" ${value.avatarPhoto?`src="${esc(value.avatarPhoto)}"`:''}></span><span class="sr-only">Моё фото</span></label>
     <input type="hidden" name="avatarPhoto" value="${esc(value.avatarPhoto)}">
     <label class="button avatar-upload"><input type="file" data-avatar-file aria-label="Загрузить фото" accept="image/jpeg,image/png,image/webp"><span aria-hidden="true">Загрузить фото</span></label>

@@ -14,7 +14,7 @@ export async function showHostedEntry() {
   const login=params.get('login');
   const studio=params.get('studio');
   const messages={
-    invite:'Попроси создателя студии добавить основной подтверждённый email твоего аккаунта GitHub.',
+    account:'Этот email уже привязан к другому аккаунту GitHub. Войди с исходным аккаунтом.',
     invalid:'Вход не завершился. Проверь основной email в GitHub и попробуй снова.',
   };
   const message=(Object.hasOwn(messages,login) && messages[login]) ||

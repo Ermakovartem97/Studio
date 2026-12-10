@@ -717,3 +717,13 @@ dialog:has(.command-panel) { margin-top: min(15vh,110px); max-width: min(94vw,57
 .hosted-login-card { display:grid; justify-items:start; gap:12px; padding:24px }
 .hosted-login-card h1,.hosted-login-card .sub { margin:0 }
 .hosted-login-card a { align-self:start; text-decoration:none }
+.studio-welcome { width: min(100%,800px); margin: clamp(12px,4vw,48px) auto }
+.studio-welcome-grid { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:14px }
+.studio-welcome-grid .card,.studio-welcome-owned { padding:18px }
+.studio-welcome-grid h2,.studio-welcome-owned h2 { margin:0 0 8px; font-size:1rem }
+.studio-welcome-grid .sub { margin:0 0 14px }
+.studio-welcome-owned { margin-top:14px }
+.studio-welcome-list { display:grid; gap:4px }
+.studio-welcome-list .studio-switch-item { min-height:36px }
+.profile-github-name { display:flex; justify-content:flex-end; padding: 0 18px 8px }
+@media (max-width:640px) { .studio-welcome-grid { grid-template-columns:1fr } }

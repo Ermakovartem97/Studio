@@ -5,7 +5,7 @@ import { homePage, profilePage, renderProfileRail } from './profile.js';
 import { viewState } from '../workspace/state.js';
 import { closeBoardPanel } from '../workspace/actions.js';
 import { canManageStudio, canWork, lockStudioForm, studioAccess } from './studio-access.js';
-import { currentStudio, directoryError, selectedStudioId } from './studio-directory.js';
+import { currentStudio, selectedStudioId, studioStartScreen } from './studio-directory.js';
 import { moduleLinksPage } from './relation-panel.js';
 
 export function route() {
@@ -54,7 +54,7 @@ export function refreshRail() {
   const enabled=data && !studioAccess.archived ? enabledModules() : [];
   const current=route();
   const active=findModule(current.page==='module-settings'?current.id:current.page);
-  $('.brand').dataset.route=homePage(enabled);
+  $('.brand').dataset.route=selectedStudioId ? homePage(enabled) : 'start';
   renderProfileRail(route().page==='profile',Boolean(data && enabled.length));
   const crumb=$('#crumb .crumb-root');
   if (crumb) crumb.textContent=studioAccess.name || currentStudio()?.name || 'Студия';
@@ -88,9 +88,9 @@ export function render() {
   const title=profileActive ? 'Личный кабинет' : linksModule?.title || active?.routeTitle?.(current) || module?.title || active?.title || 'Пространство';
   $('#crumb').innerHTML=`<span class="crumb-root">${esc(studioAccess.name || currentStudio()?.name || 'Студия')}</span><span class="crumb-separator" aria-hidden="true">/</span><strong>${esc(title)}</strong>`;
   main.innerHTML=profileActive ? profilePage(enabled,current.id)
-    : !selectedStudioId ? heading('Твои студии',directoryError || 'Создай студию, чтобы начать работу, или дождись приглашения.',
-      directoryError?'':'<button type="button" class="button primary" data-studio-create>Создать студию</button>')
-    : !studioAccess.role ? heading('Доступ к студии закрыт',studioAccess.error || 'Выбери другую студию или попроси создателя добавить email твоего аккаунта.')
+    : !selectedStudioId || current.page==='start' ? studioStartScreen()
+    : !studioAccess.role ? heading('Доступ к студии закрыт',studioAccess.error || 'Попроси создателя добавить email твоего аккаунта.',
+      button('Все студии','','data-studio-directory','quiet'))
     : studioAccess.archived && studioAccess.role!=='creator' ? heading('Студия удалена','Восстановить её может создатель.')
     : !data ? heading('Пространство недоступно','Не удалось загрузить данные студии.')
     : current.page==='module-settings' ? canManageStudio() && linksModule?.records

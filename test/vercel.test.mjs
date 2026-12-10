@@ -4,7 +4,7 @@ import { createClient } from '@libsql/client';
 import { migrate, workerDatabase } from '../server/vercel-db.mjs';
 import { createVercelHandler } from '../server/vercel-handler.mjs';
 
-test('GitHub sign-in admits the owner and invited members, with studio roles enforced',async t=>{
+test('GitHub users can create isolated studios, accept invitations and customise their imported profiles',async t=>{
   const client=createClient({url:'file::memory:'});
   t.after(()=>client.close());
   await migrate(client);
@@ -14,9 +14,9 @@ test('GitHub sign-in admits the owner and invited members, with studio roles enf
   const env={STUDIO_URL:origin,TURSO_DATABASE_URL:'file:test.db',TURSO_AUTH_TOKEN:'test',
     GITHUB_CLIENT_ID:'test',GITHUB_CLIENT_SECRET:'test',STUDIO_OWNER_GITHUB_ID:'1'};
   const users={
-    owner:{id:1,email:'owner@example.test'},
-    guest:{id:2,email:'guest@example.test'},
-    other:{id:3,email:'other@example.test'},
+    owner:{id:1,email:'owner@example.test',name:'Name from GitHub'},
+    guest:{id:2,email:'guest@example.test',login:'guest-login'},
+    other:{id:3,email:'other@example.test',name:'New user'},
     unverified:{id:4,email:'guest@example.test',verified:false},
     different:{id:5,email:'guest@example.test'},
   };
@@ -28,7 +28,7 @@ test('GitHub sign-in admits the owner and invited members, with studio roles enf
     }
     const identity=users[init.headers.Authorization.slice(7)];
     return Response.json(target.endsWith('/emails') ?
-      [{email:identity.email,primary:true,verified:identity.verified!==false}] : {id:identity.id});
+      [{email:identity.email,primary:true,verified:identity.verified!==false}] : {id:identity.id,name:identity.name,login:identity.login});
   };
   const handle=createVercelHandler({env,database:async()=>db,network});
   const call=(path,{cookie,body,headers,method='GET'}={})=>handle(new Request(origin+path,{
@@ -48,16 +48,30 @@ test('GitHub sign-in admits the owner and invited members, with studio roles enf
   const session=res=>res.headers.getSetCookie().find(value=>value.startsWith('__Host-studio-session='))?.split(';')[0];
   assert.equal((await call('/api/studios',{headers:{'oai-authenticated-user-id':'fake','oai-authenticated-user-email':'owner@example.test'}})).status,401);
   assert.equal((await login('owner',true)).headers.get('location'),'/?login=invalid');
-  assert.equal((await login('other')).headers.get('location'),'/?login=invite');
+  const other=session(await login('other'));
+  assert.ok(other);
+  assert.deepEqual((await (await call('/api/studios',{cookie:other})).json()).studios,[]);
+  assert.equal((await call('/api/workspace?studio=main',{cookie:other})).status,403);
+  const ownId='329c0123-4988-43b4-888c-09cda82583a9';
+  assert.equal((await call('/api/studios',{cookie:other,body:{name:'Own studio',id:ownId}})).status,200);
+  assert.equal((await (await call('/api/access?studio='+ownId,{cookie:other})).json()).role,'creator');
   const ownerLogin=await login('owner'), owner=session(ownerLogin);
   assert.equal(ownerLogin.headers.get('location'),'/?studio=main');
   assert.match(ownerLogin.headers.getSetCookie()[1],/Secure; HttpOnly; SameSite=Lax/);
   assert.equal((await (await call('/api/access?studio=main',{cookie:owner})).json()).role,'creator');
+  const profile=(await (await call('/api/profile',{cookie:owner})).json());
+  assert.deepEqual(profile,{revision:0,profile:{name:'Name from GitHub',avatar:'github'},github:{id:'1',name:'Name from GitHub'}});
+  const saved={name:'Edited name',avatar:'initials',role:'',bio:'',accent:'violet',startPage:'',reduceMotion:false,searchShortcut:true};
+  assert.equal((await call('/api/profile',{cookie:owner,body:{revision:0,profile:saved}})).status,200);
+  const after=(await (await call('/api/profile',{cookie:session(await login('owner'))})).json());
+  assert.deepEqual(after.profile,saved);
+  assert.equal(after.github.name,'Name from GitHub');
   assert.equal((await call('/api/access?studio=main',{cookie:owner,body:{action:'grant',email:'guest@example.test',role:'member'}})).status,200);
   assert.equal((await login('unverified')).headers.get('location'),'/?login=invalid');
   const guest=session(await login('guest'));
   assert.ok(guest);
-  assert.equal((await login('different')).headers.get('location'),'/?login=invite');
+  assert.equal((await login('different')).headers.get('location'),'/?login=account');
+  assert.equal((await (await call('/api/profile',{cookie:guest})).json()).profile.name,'guest-login');
   assert.equal((await call('/api/access?studio=main',{cookie:guest,body:{action:'rename',name:'New name'}})).status,403);
   const data={projects:[{id:'p',name:'Shared project'}],tasks:[],ideas:[],transactions:[],services:[],models:{},demo:false};
   assert.equal((await call('/api/workspace?studio=main',{cookie:guest,body:{data,revision:0,scope:['projects']}})).status,200);
@@ -65,7 +79,8 @@ test('GitHub sign-in admits the owner and invited members, with studio roles enf
   assert.equal((await call('/api/access?studio=main',{cookie:owner,body:{action:'grant',email:'guest@example.test',role:'viewer'}})).status,200);
   assert.equal((await call('/api/workspace?studio=main',{cookie:guest,body:{data,revision:1,scope:['projects']}})).status,403);
   assert.equal((await call('/api/access?studio=main',{cookie:owner,body:{action:'revoke',email:'guest@example.test'}})).status,200);
-  assert.equal((await call('/api/workspace?studio=main',{cookie:guest})).status,401);
+  assert.equal((await call('/api/workspace?studio=main',{cookie:guest})).status,403);
+  assert.equal((await call('/api/studios',{cookie:guest})).status,200);
   assert.equal((await call('/api/auth/logout',{cookie:owner,method:'POST',headers:{Origin:origin}})).status,303);
   assert.equal((await call('/api/studios',{cookie:owner})).status,401);
 });
