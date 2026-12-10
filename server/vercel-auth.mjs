@@ -132,7 +132,11 @@ export async function authRoute(request,url,origin,env,getDatabase,network) {
   if (url.pathname==='/api/auth/login' && request.method==='GET') return startLogin(url,origin,env);
   if (url.pathname==='/api/auth/callback' && request.method==='GET') return finishLogin(request,url,origin,env,getDatabase,network);
   if (url.pathname==='/api/auth/logout' && request.method==='POST') {
-    if (request.headers.get('origin')!==origin) return new Response(null,{status:403});
+    const source=request.headers.get('origin');
+    // The global no-referrer policy can turn Origin into "null" on a form navigation.
+    const sameOriginForm=source==='null' && request.headers.get('sec-fetch-site')==='same-origin' &&
+      request.headers.get('sec-fetch-mode')==='navigate';
+    if (source!==origin && !sameOriginForm) return new Response(null,{status:403});
     const token=readCookie(request,sessionName);
     if (validToken(token)) {
       const db=await getDatabase(env);

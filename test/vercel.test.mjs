@@ -317,6 +317,11 @@ test('GitHub users can create isolated studios, accept invitations and customise
   assert.equal((await call('/api/workspace?studio=main',{cookie:owner,body:{data,revision:2,scope:['projects']}})).status,200);
   assert.equal((await call(github,{cookie:owner})).status,404);
 
-  assert.equal((await call('/api/auth/logout',{cookie:owner,method:'POST',headers:{Origin:origin}})).status,303);
+  const logout=(site,mode='navigate')=>call('/api/auth/logout',{cookie:owner,method:'POST',
+    headers:{Origin:'null','Sec-Fetch-Site':site,'Sec-Fetch-Mode':mode}});
+  assert.equal((await logout('cross-site')).status,403);
+  assert.equal((await logout('same-origin','no-cors')).status,403);
+  assert.equal((await call('/api/studios',{cookie:owner})).status,200);
+  assert.equal((await logout('same-origin')).status,303);
   assert.equal((await call('/api/studios',{cookie:owner})).status,401);
 });
