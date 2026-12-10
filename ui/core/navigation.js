@@ -12,7 +12,7 @@ import { invitationScreen } from './invitations.js';
 export function route() {
   if (studioAccess.archived && studioAccess.role==='creator') return {page:'profile'};
   const [page,id,requested] = location.hash.slice(1).split('/');
-  const tab=Object.hasOwn(projectSections(),requested) ? requested : 'map';
+  const tab=page==='project' && requested && Object.hasOwn(projectSections(),requested) ? requested : 'map';
   return {page:page || homePage(enabledModules()),id,tab};
 }
 
@@ -56,7 +56,7 @@ export function refreshRail() {
   const current=route();
   const active=findModule(current.page==='module-settings'?current.id:current.page);
   $('.brand').dataset.route=selectedStudioId ? homePage(enabled) : 'start';
-  renderProfileRail(route().page==='profile',Boolean(data && enabled.length));
+  renderProfileRail(current.page==='profile',Boolean(data && enabled.length));
   const crumb=$('#crumb .crumb-root');
   if (crumb) crumb.textContent=studioAccess.name || currentStudio()?.name || 'Студия';
   $('.widget-strip').hidden=!studioAccess.role || studioAccess.archived;

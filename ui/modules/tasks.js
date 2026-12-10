@@ -374,7 +374,7 @@ document.addEventListener('pointerup',async event=>{
   }
 });
 
-export { assignTaskNumbers, defaultColumns, doneColumn, isDone, openColumn, openColumnDialog, openTaskDialog, recentTasks, saveColumn, setTaskStage, suppressTaskClickUntil, tagsFor, taskKey, taskResults, taskScope, taskTypes, typeMarks };
+export { assignTaskNumbers, defaultColumns, doneColumn, openColumnDialog, openTaskDialog, recentTasks, saveColumn, setTaskStage, suppressTaskClickUntil, taskResults, taskScope, taskTypes, typeMarks };
 
 export default {
   id:'tasks', title:'Задачи', icon:'☑', render:tasksPage,

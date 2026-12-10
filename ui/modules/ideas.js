@@ -218,7 +218,7 @@ async function saveIdea(form,target) {
   return true;
 }
 
-export { customFieldRow, ideaDrafts, ideaSearchText, openIdeaCreate, readIdeaForm, refreshIdeaDraft, saveIdea, showIdea };
+export { customFieldRow, ideaDrafts, openIdeaCreate, readIdeaForm, refreshIdeaDraft, saveIdea, showIdea };
 
 export default {
   id:'ideas', title:'Банк идей', icon:'✧', render:ideasPage,

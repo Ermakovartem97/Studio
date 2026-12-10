@@ -1,0 +1,202 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import { createClient } from '@libsql/client';
+import { issueSession } from '../server/vercel-auth.mjs';
+import { migrate, workerDatabase } from '../server/vercel-db.mjs';
+import { createVercelHandler } from '../server/vercel-handler.mjs';
+import localWorker from '../dist/server/index.js';
+
+const origin='https://yatam.example.test';
+const env={STUDIO_URL:origin,TURSO_DATABASE_URL:'file:test.db',TURSO_AUTH_TOKEN:'test',
+  GITHUB_CLIENT_ID:'test',GITHUB_CLIENT_SECRET:'test',STUDIO_OWNER_GITHUB_ID:'1'};
+const empty=()=>({projects:[],ideas:[],tasks:[],transactions:[],services:[],models:{},demo:false});
+const project={id:'project',name:'Сайт',stage:'development'};
+const task={id:'task',title:'Проверить форму',project:'project',stage:'todo',number:1,owner:'Марина'};
+const idea={id:'idea',title:'Форма заявки',description:'Собрать обратную связь',stage:'new'};
+const savedProfile={name:'Марина',role:'Дизайнер',bio:'',accent:'violet',startPage:'tasks',
+  reduceMotion:true,searchShortcut:true,theme:'terminal'};
+
+async function setup(t) {
+  const client=createClient({url:'file::memory:'});
+  t.after(()=>client.close());
+  await migrate(client);
+  const db=workerDatabase(client);
+  const handle=createVercelHandler({env,database:async()=>db});
+  const identities={};
+  for (const role of ['owner','admin','member','viewer','stranger']) {
+    const email=role+'@example.test', id='email:'+role;
+    await db.prepare('INSERT INTO studio_auth_accounts (email,user_id) VALUES (?,?)').bind(email,id).run();
+    identities[role]=(await issueSession(db,new Request(origin),email,id)).split(';')[0];
+  }
+  await db.prepare("UPDATE studios SET creator_email='owner@example.test' WHERE id='main'").run();
+  for (const role of ['admin','member','viewer']) {
+    await db.prepare("INSERT INTO studio_members (studio_id,email,role) VALUES ('main',?,?)").bind(role+'@example.test',role).run();
+  }
+  const call=(path,who='owner',body,method=body?'PUT':'GET')=>handle(new Request(origin+path,{
+    method,
+    headers:{Origin:origin,...(identities[who]?{Cookie:identities[who]}:{}),
+      ...(body?{'Content-Type':'application/json'}:{})},
+    body:body?JSON.stringify(body):undefined,
+  }));
+  const workspace=(who='owner',studio='main',suffix='')=>call('/api/workspace?studio='+studio+suffix,who);
+  const write=(data,revision=0,scope=['projects'],who='owner',studio='main')=>
+    call('/api/workspace?studio='+studio,who,{data,revision,scope});
+  const access=(body,who='owner',studio='main')=>call('/api/access?studio='+studio,who,body);
+  return {call,workspace,write,access};
+}
+
+const scenarios=[
+  ['01. Открыть локальную Студию и загрузить интерфейс',async()=>{
+    for (const path of ['/','/app.js','/app.css','/core/navigation.js']) {
+      const request=new Request(origin+path,{headers:{'oai-authenticated-user-id':'local'}});
+      const response=await localWorker.fetch(request,{});
+      assert.equal(response.status,200,path);
+      assert.ok((await response.text()).length>100,path);
+    }
+  }],
+  ['02. Создать рабочую студию и увидеть себя её создателем',async({call,workspace,access})=>{
+    const id=randomUUID();
+    assert.equal((await call('/api/studios','owner',{id,name:'Новая студия'})).status,200);
+    const {studios}=await (await call('/api/studios')).json();
+    assert.ok(studios.some(studio=>studio.id===id && studio.role==='creator'));
+    assert.equal((await (await access(undefined,'owner',id)).json()).role,'creator');
+    assert.deepEqual(await (await workspace('owner',id)).json(),{revision:0,data:null});
+  }],
+  ['03. Переключаться между студиями с отдельными проектами',async({call,workspace,write})=>{
+    const id=randomUUID();
+    assert.equal((await call('/api/studios','owner',{id,name:'Вторая'})).status,200);
+    assert.equal((await write({...empty(),projects:[project]})).status,200);
+    assert.equal((await write({...empty(),projects:[{...project,name:'Другой сайт'}]},0,['projects'],'owner',id)).status,200);
+    assert.equal((await (await workspace()).json()).data.projects[0].name,'Сайт');
+    assert.equal((await (await workspace('owner',id)).json()).data.projects[0].name,'Другой сайт');
+  }],
+  ['04. Участник видит доступную студию, посторонний её не открывает',async({call,workspace})=>{
+    const {studios}=await (await call('/api/studios','member')).json();
+    assert.deepEqual(studios.map(studio=>studio.role),['member']);
+    assert.equal((await workspace('stranger')).status,403);
+    assert.equal((await workspace('anonymous')).status,401);
+  }],
+  ['05. Администратор переименовывает студию, участник не может',async({access})=>{
+    assert.equal((await access({action:'rename',name:'Новое имя'},'member')).status,403);
+    assert.equal((await access({action:'rename',name:'Команда дизайна'},'admin')).status,200);
+    assert.equal((await (await access(undefined,'member')).json()).name,'Команда дизайна');
+  }],
+  ['06. Создатель архивирует и восстанавливает студию с её данными',async({access,workspace,write,call})=>{
+    assert.equal((await write({...empty(),projects:[project]})).status,200);
+    assert.equal((await access({action:'archive'},'admin')).status,403);
+    assert.equal((await access({action:'archive'})).status,200);
+    assert.equal((await workspace()).status,410);
+    assert.deepEqual((await (await call('/api/studios','viewer')).json()).studios,[]);
+    assert.equal((await access({action:'restore'})).status,200);
+    assert.deepEqual((await (await workspace()).json()).data.projects,[project]);
+  }],
+  ['07. Добавить задачу в проект с исполнителем и номером',async({write,workspace})=>{
+    const data={...empty(),projects:[project],tasks:[task],nextTaskNumber:2};
+    assert.equal((await write(data,0,['projects','tasks'],'member')).status,200);
+    assert.deepEqual((await (await workspace('member')).json()).data.tasks,[task]);
+  }],
+  ['08. Переместить задачу в другую колонку и сохранить порядок',async({write,workspace})=>{
+    const data={...empty(),projects:[project],tasks:[task,{...task,id:'second',number:2}]};
+    assert.equal((await write(data,0,['projects','tasks'])).status,200);
+    const moved=[{...data.tasks[1],stage:'doing'},task];
+    assert.equal((await write({...data,tasks:moved},1,['tasks'],'member')).status,200);
+    assert.deepEqual((await (await workspace()).json()).data.tasks,moved);
+  }],
+  ['09. Сохранить только первую из двух одновременных правок',async({write,workspace})=>{
+    const data={...empty(),projects:[project]};
+    assert.equal((await write(data)).status,200);
+    const updates=['Первая вкладка','Вторая вкладка'].map(name=>write({...data,projects:[{...project,name}]},1));
+    const result=await Promise.all(updates);
+    assert.deepEqual(result.map(response=>response.status).sort(),[200,409]);
+    assert.equal((await result.find(response=>response.status===409).json()).code,'workspace_conflict');
+    const saved=await (await workspace()).json();
+    assert.equal(saved.revision,2);
+    assert.equal(saved.data.projects[0].name,result[0].ok?'Первая вкладка':'Вторая вкладка');
+  }],
+  ['10. Сохранить идею с полями и перевести её в проработку',async({write,workspace})=>{
+    const customFields=[{id:'audience',name:'Аудитория',value:'Команды до пяти человек'}];
+    const data={...empty(),ideas:[{...idea,customFields}]};
+    assert.equal((await write(data,0,['ideas'])).status,200);
+    const updated={...data.ideas[0],stage:'testing'};
+    assert.equal((await write({...data,ideas:[updated]},1,['ideas'],'member')).status,200);
+    assert.deepEqual((await (await workspace()).json()).data.ideas,[updated]);
+  }],
+  ['11. Создать проект из идеи и сохранить связь с ней',async({write,workspace})=>{
+    const data={...empty(),ideas:[idea]};
+    assert.equal((await write(data,0,['ideas'])).status,200);
+    const linked={...project,name:idea.title,description:idea.description};
+    const link={rule:'idea-project',from:{module:'ideas',id:idea.id},to:{module:'projects',id:linked.id}};
+    assert.equal((await write({...data,projects:[linked],recordLinks:[link]},1,['ideas','projects'],'member')).status,200);
+    const {data:result}=await (await workspace()).json();
+    assert.deepEqual(result.projects,[linked]);
+    assert.deepEqual(result.recordLinks,[link]);
+  }],
+  ['12. Записать сервисы проекта и связи между ними',async({write,workspace})=>{
+    const services=[{id:'frontend',project:'project',name:'Vercel',role:'front',parent:''},
+      {id:'model',parent:'frontend',project:'project',name:'OpenRouter',role:'ai'}];
+    assert.equal((await write({...empty(),projects:[project],services})).status,200);
+    assert.deepEqual((await (await workspace()).json()).data.services,services);
+  }],
+  ['13. Записать доход и расход по проекту',async({write,workspace})=>{
+    const transactions=[{id:'income',project:'project',type:'revenue',amount:12000,date:'2026-12-10'},
+      {id:'expense',project:'project',type:'expense',amount:4000,date:'2026-12-10'}];
+    assert.equal((await write({...empty(),projects:[project],transactions},0,['projects','finance'],'member')).status,200);
+    assert.deepEqual((await (await workspace()).json()).data.transactions,transactions);
+  }],
+  ['14. Сохранить финансовую модель отдельно для каждого проекта',async({write,workspace})=>{
+    const base={traffic:1000,growth:10,conversion:2,price:1500,fee:3,unit:100,fixed:10000,start:'2026-12'};
+    const models={project:{base},other:{base:{...base,price:2000,conversion:0.5}}};
+    const data={...empty(),projects:[project,{id:'other',name:'Магазин'}],models};
+    assert.equal((await write(data,0,['projects','finance'])).status,200);
+    assert.deepEqual((await (await workspace()).json()).data.models,models);
+  }],
+  ['15. Выключить модуль задач и продолжить работу с проектами',async({access,write})=>{
+    const data={...empty(),projects:[project],tasks:[task]};
+    assert.equal((await write(data,0,['projects','tasks'])).status,200);
+    assert.equal((await access({action:'modules',hiddenModules:['tasks']},'admin')).status,200);
+    const refused=await write({...data,tasks:[]},1,['projects'],'member');
+    assert.equal(refused.status,409);
+    assert.equal((await refused.json()).code,'module_disabled');
+    const updated={...data,projects:[{...project,name:'Обновление'}]};
+    assert.equal((await write(updated,1,['projects'],'member')).status,200);
+  }],
+  ['16. Включить модуль обратно и найти сохранённые задачи',async({access,write,workspace})=>{
+    assert.equal((await write({...empty(),tasks:[task]},0,['tasks'])).status,200);
+    assert.equal((await access({action:'modules',hiddenModules:['tasks']})).status,200);
+    assert.equal((await access({action:'modules',hiddenModules:[]})).status,200);
+    const {hiddenModules}=await (await access(undefined,'member')).json();
+    assert.deepEqual(hiddenModules,[]);
+    assert.deepEqual((await (await workspace('member')).json()).data.tasks,[task]);
+  }],
+  ['17. Изменить порядок модулей и защититься от устаревшей настройки',async({access})=>{
+    assert.equal((await access({action:'modules',moduleOrder:['tasks','ideas','projects']})).status,200);
+    const stale=await access({action:'modules',moduleOrder:['projects','tasks'],expected:{hiddenModules:[],moduleOrder:[]}},'admin');
+    assert.equal(stale.status,409);
+    assert.match((await stale.json()).message,/Настройки модулей уже изменились/);
+    assert.deepEqual((await (await access(undefined,'viewer')).json()).moduleOrder,['tasks','ideas','projects']);
+  }],
+  ['18. Дать доступ на просмотр и отозвать его',async({access,write,workspace})=>{
+    assert.equal((await access({action:'grant',email:'stranger@example.test',role:'viewer'})).status,200);
+    assert.equal((await workspace('stranger')).status,200);
+    assert.equal((await write(empty(),0,['projects'],'stranger')).status,403);
+    assert.equal((await access({action:'revoke',email:'stranger@example.test'})).status,200);
+    assert.equal((await workspace('stranger')).status,403);
+  }],
+  ['19. Сохранить личные настройки независимо от выбранной студии',async({call,workspace})=>{
+    const save=await call('/api/profile','member',{profile:savedProfile,revision:0});
+    assert.equal(save.status,200);
+    assert.deepEqual((await (await call('/api/profile?studio=main','member')).json()).profile,savedProfile);
+    assert.equal((await (await call('/api/profile','viewer')).json()).profile,null);
+    assert.deepEqual(await (await workspace('member')).json(),{revision:0,data:null});
+  }],
+  ['20. Проверить доступность студии и получить только новые данные',async({call,write,workspace})=>{
+    assert.deepEqual(await (await call('/api/health?studio=main','member')).json(),{status:'ok'});
+    assert.equal((await write({...empty(),projects:[project]})).status,200);
+    assert.deepEqual(await (await workspace('member','main','&since=1')).json(),{revision:1,unchanged:true});
+    const result=await (await workspace('member','main','&since=0')).json();
+    assert.deepEqual(result.data.projects,[project]);
+  }],
+];
+
+for (const [name,run] of scenarios) test(name,async t=>run(await setup(t)));

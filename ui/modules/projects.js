@@ -106,7 +106,7 @@ function parentOptions(project, id) {
   return Object.fromEntries(data.services.filter(s=>s.project===project && !hasAncestor(s)).map(s=>[s.id,s.name]));
 }
 
-export { parentOptions, projectFields, projectOptions, projectTitle, roles, serviceOptions, stages, validateProject };
+export { parentOptions, projectFields, projectOptions, projectTitle, roles, serviceOptions, validateProject };
 
 export default {
   id:'projects', title:'Проекты', icon:'▱', routes:['project'],

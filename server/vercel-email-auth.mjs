@@ -1,5 +1,4 @@
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
-import nodemailer from 'nodemailer';
 
 const minute=60_000, hour=60*minute;
 const lifetime=10*minute;
@@ -25,6 +24,7 @@ async function deliverCode(email,code,id,env,network) {
     return response.ok;
   }
   const user=env.GMAIL_SMTP_USER;
+  const {default:nodemailer}=await import('nodemailer');
   const transport=nodemailer.createTransport({
     host:'smtp.gmail.com',port:465,secure:true,
     auth:{user,pass:env.GMAIL_SMTP_APP_PASSWORD.replace(/\s/g,'')},

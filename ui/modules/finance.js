@@ -239,7 +239,7 @@ function refreshForecast(form) {
   }).join('');
 }
 
-export { actual, amounts, defaults, financeContent, financePage, journalAmount, metrics, modelPage, monthControl, projectOperations, refreshForecast, types, varianceText };
+export { actual, amounts, defaults, journalAmount, metrics, monthControl, projectOperations, refreshForecast, types, varianceText };
 
 export default {
   id:'finance', title:'Финансы', icon:'₽', render:financePage,

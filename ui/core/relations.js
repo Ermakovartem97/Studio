@@ -80,7 +80,7 @@ export function mappedValues(source,record,target,rule,state=data) {
   return values;
 }
 
-export function liveRecordFields(module,id,state=data,trail=new Set()) {
+function liveRecordFields(module,id,state=data,trail=new Set()) {
   const values={};
   const target=recordModule(module);
   const key=JSON.stringify([module,id]);

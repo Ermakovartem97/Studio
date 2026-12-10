@@ -1,22 +1,20 @@
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync } from 'node:fs';
 import worker from './dist/server/index.js';
+import migrations from './dist/server/migrations.js';
 import { projectGitHubRoute } from './server/project-github.mjs';
 
 const db = new DatabaseSync(process.env.STUDIO_DB || process.env.DUET_DB || (existsSync('duet.sqlite') ? 'duet.sqlite' : 'studio.sqlite'));
 const email=process.env.STUDIO_CREATOR_EMAIL || 'local@studio.test';
-const journal = JSON.parse(await readFile(new URL('./drizzle/meta/_journal.json', import.meta.url), 'utf8'));
 db.exec('CREATE TABLE IF NOT EXISTS local_migrations (tag TEXT PRIMARY KEY)');
 const applied=db.prepare('SELECT tag FROM local_migrations WHERE tag = ?');
 const markApplied=db.prepare('INSERT INTO local_migrations VALUES (?)');
-for (const {tag} of journal.entries) {
+for (const {tag,statements} of migrations) {
   if (applied.get(tag)) continue;
-  const sql = await readFile(new URL('./drizzle/'+tag+'.sql', import.meta.url), 'utf8');
   db.exec('BEGIN IMMEDIATE');
   try {
-    db.exec(sql.replace(/CREATE TABLE (?!IF NOT EXISTS)/g,'CREATE TABLE IF NOT EXISTS '));
+    for (const sql of statements) db.exec(sql.replace(/CREATE TABLE (?!IF NOT EXISTS)/g,'CREATE TABLE IF NOT EXISTS '));
     markApplied.run(tag);
     db.exec('COMMIT');
   } catch (error) {

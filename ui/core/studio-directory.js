@@ -3,7 +3,7 @@ import { inviteInbox, loadInvitationInbox } from './invitations.js';
 
 export const roleNames={creator:'Создатель',admin:'Администратор',member:'Участник',viewer:'Просмотр'};
 export let selectedStudioId='';
-export let directoryError='';
+let directoryError='';
 let studios=[];
 const lastStudioKey='studio.last-workspace';
 
@@ -101,7 +101,7 @@ export function studioStartScreen() {
   </section>`;
 }
 
-export function renderStudioSwitcher() {
+function renderStudioSwitcher() {
   const picker=$('#studio-switcher');
   const active=currentStudio();
   picker.querySelector('.studio-switcher-name').textContent=active?.name || 'Выбрать студию';

@@ -1,3 +1,5 @@
+import { json } from './studio-http.mjs';
+
 const assignableStudioRoles=new Set(['admin','member','viewer']);
 const workFields=new Set(['projects','ideas','tasks','transactions','services','models','nextTaskNumber','extensions','recordLinks']);
 const studioManagers=new Set(['creator','admin']);
@@ -115,3 +117,6 @@ function memberChangedStructure(before,after) {
   return [...new Set([...Object.keys(before),...Object.keys(after)])].some(key=>
     !workFields.has(key) && JSON.stringify(before[key])!==JSON.stringify(after[key]));
 }
+export { changeStudioAccess, createStudio, getStudioAccess, initialStudioId, listStudios,
+  memberChangedStructure, normalizeStudioEmail, studioAccessResponse, studioManagers,
+  studioWriteAllowed, studioWriteParams, workspaceModulesAllowed };

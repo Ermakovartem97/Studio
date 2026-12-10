@@ -23,11 +23,15 @@ export async function requestAccess(change) {
     else if (!response.ok) throw new Error(result.message || 'Не удалось проверить доступ к студии.');
     if (change) document.dispatchEvent(new Event('studio-committed'));
     if (sequence!==accessRequest) return false;
-    const previous=studioAccess;
-    studioAccess={members:[],hiddenModules:[],moduleOrder:[],...result};
-    document.documentElement.dataset.studioRole=studioAccess.role ?? 'none';
-    const changed=JSON.stringify(previous)!==JSON.stringify(studioAccess);
-    if (changed) updateDirectoryStudio(studioAccess);
+    const next={members:[],hiddenModules:[],moduleOrder:[],...result};
+    const role=next.role ?? 'none';
+    const root=document.documentElement;
+    if (root.dataset.studioRole!==role) root.dataset.studioRole=role;
+    const changed=JSON.stringify(studioAccess)!==JSON.stringify(next);
+    if (changed) {
+      studioAccess=next;
+      updateDirectoryStudio(studioAccess);
+    }
     return changed;
   } finally {
     if (change) accessWrites--;

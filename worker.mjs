@@ -1,13 +1,9 @@
-const headers = {
-  'Cache-Control': 'no-store',
-  'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'no-referrer',
-  'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'; base-uri 'none'; form-action 'self'",
-};
-
-function json(data, status = 200) {
-  return Response.json(data, { status, headers });
-}
+import { headers, json } from './studio-http.mjs';
+import { changeStudioAccess, createStudio, getStudioAccess, initialStudioId, listStudios,
+  memberChangedStructure, normalizeStudioEmail, studioAccessResponse, studioManagers,
+  studioWriteAllowed, studioWriteParams, workspaceModulesAllowed } from './studio-server.mjs';
+import { validRelationData } from './ui/core/relation-data.js';
+import { changedWorkspaceModules } from './ui/core/workspace-scope.js';
 
 function validAvatarPhoto(value) {
   if (value==='' || value===undefined) return true;
@@ -54,7 +50,7 @@ async function personalProfile(request, db, userId, github) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, assets) {
     const url = new URL(request.url);
     const userId = request.headers.get('oai-authenticated-user-id');
     if (!userId) {
@@ -62,7 +58,7 @@ export default {
     }
 
     if (!['/api/workspace','/api/profile','/api/health','/api/access','/api/studios'].includes(url.pathname)) {
-      const asset = Object.hasOwn(assets, url.pathname) && assets[url.pathname];
+      const asset = assets && Object.hasOwn(assets, url.pathname) && assets[url.pathname];
       if (!asset || !['HEAD', 'GET'].includes(request.method)) return new Response(null, { status: 404 });
       return new Response(request.method === 'HEAD' ? null : asset[1], {
         headers: { ...headers, 'Content-Type': asset[0] + '; charset=utf-8' },

@@ -1,4 +1,4 @@
-import { getStudioAccess } from '../dist/server/index.js';
+import { getStudioAccess } from '../studio-server.mjs';
 import { githubRepository } from '../ui/core/github-repository.js';
 
 const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store'}});
@@ -90,12 +90,15 @@ export async function projectGitHubRoute(request,url,db,email,network=fetch,init
   const studio=url.searchParams.get('studio'), projectId=url.searchParams.get('project');
   const access=studio && projectId && await getStudioAccess(db,studio,email,initialCreator);
   if (!access?.role || access.archived || access.hiddenModules.includes('projects')) return failure('Проекты этой студии недоступны.',403);
-  const row=await db.prepare('SELECT payload FROM studio_workspaces WHERE studio_id=?').bind(studio).first();
+  const row=await db.prepare(`SELECT project.key AS project_index,
+    json_extract(project.value,'$.githubRepository') AS repository FROM studio_workspaces workspace
+    LEFT JOIN json_each(workspace.payload,'$.projects') project
+      ON CASE WHEN project.type='object' THEN json_extract(project.value,'$.id') END=?
+    WHERE workspace.studio_id=? LIMIT 1`).bind(projectId,studio).first();
   // The initial demo workspace is generated in the browser until its first save.
-  const project=row && JSON.parse(row.payload).projects.find(item=>item.id===projectId);
-  if (!project && row) return failure('Проект не найден.',404);
+  if (row && row.project_index===null) return failure('Проект не найден.',404);
   if (request.method==='GET') {
-    const repository=githubRepository(project?.githubRepository);
+    const repository=githubRepository(row?.repository);
     return repository ? activity(db,repository,url.searchParams.get('refresh')==='1',network) :
       failure('К проекту пока не привязан репозиторий.',404);
   }
