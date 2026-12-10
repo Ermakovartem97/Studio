@@ -237,7 +237,7 @@ const scenarios=[
   }],
   ['Обсуждение доступно команде, а повтор отправки не дублирует комментарий',async({db,write,call,access})=>{
     const taskData={...empty(),tasks:[task]};
-    const thread='/api/task-comments?studio=main&task=task';
+    const thread='/api/workspace?studio=main&view=task-comments&task=task';
     const message={clientId:randomUUID(),body:'Посмотри, пожалуйста, форму.',authorName:'Чужое имя'};
     assert.equal((await call(thread,'member',message)).status,404);
     assert.equal((await write(taskData,0,['tasks'])).status,200);

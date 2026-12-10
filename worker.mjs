@@ -57,7 +57,7 @@ export default {
       return json({ message: 'Войди, чтобы открыть рабочее пространство.' }, 401);
     }
 
-    if (!['/api/workspace','/api/profile','/api/health','/api/access','/api/studios','/api/task-comments'].includes(url.pathname)) {
+    if (!['/api/workspace','/api/profile','/api/health','/api/access','/api/studios'].includes(url.pathname)) {
       const asset = assets && Object.hasOwn(assets, url.pathname) && assets[url.pathname];
       if (!asset || !['HEAD', 'GET'].includes(request.method)) return new Response(null, { status: 404 });
       return new Response(request.method === 'HEAD' ? null : asset[1], {
@@ -114,7 +114,9 @@ export default {
         return json({message:'Студия удалена.'},410);
       }
       if (request.method==='PUT' && access.role==='viewer') return json({message:'У тебя доступ только на просмотр.'},403);
-      if (url.pathname==='/api/task-comments') return await taskComments(request,url,db,access,email,userId,initialCreator);
+      if (url.pathname==='/api/workspace' && url.searchParams.get('view')==='task-comments') {
+        return await taskComments(request,url,db,access,email,userId,initialCreator);
+      }
       if (url.pathname === '/api/health') {
         if (request.method !== 'GET') return json({message:'Метод недоступен.'},405);
         await db.prepare('SELECT revision FROM studio_workspaces WHERE studio_id = ?').bind(studioId).first();

@@ -97,7 +97,7 @@ export function taskDiscussion() {
 export function bindTaskDiscussion(form,dialog) {
   const section=form.querySelector('[data-task-discussion]');
   if (!section) return;
-  const endpoint=studioEndpoint('/api/task-comments')+'&task='+encodeURIComponent(form.dataset.id);
+  const endpoint=studioEndpoint('/api/workspace')+'&view=task-comments&task='+encodeURIComponent(form.dataset.id);
   const list=section.querySelector('ol');
   const notice=section.querySelector('[data-comments-message]');
   const older=section.querySelector('[data-comments-older]');
