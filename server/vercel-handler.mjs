@@ -9,13 +9,16 @@ import { guestDeviceRoute } from './vercel-guest-devices.mjs';
 const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store'}});
 
 export function createVercelHandler({env=process.env,database=getDatabase,network=fetch}={}) {
-  const origin=env.STUDIO_URL || (env.VERCEL_PROJECT_PRODUCTION_URL ? 'https://'+env.VERCEL_PROJECT_PRODUCTION_URL : '');
-  const configured=Boolean(origin && env.TURSO_DATABASE_URL && env.TURSO_AUTH_TOKEN &&
+  const primary=env.STUDIO_URL || (env.VERCEL_PROJECT_PRODUCTION_URL ? 'https://'+env.VERCEL_PROJECT_PRODUCTION_URL : '');
+  const origins=new Set([primary,...(env.STUDIO_ADDITIONAL_ORIGINS ?? '').split(',').map(value=>value.trim())
+    .filter(value=>value.startsWith('https://') && URL.canParse(value) && new URL(value).origin===value)]);
+  const configured=Boolean(primary && env.TURSO_DATABASE_URL && env.TURSO_AUTH_TOKEN &&
     env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET && /^[1-9][0-9]*$/.test(env.STUDIO_OWNER_GITHUB_ID ?? ''));
   return async request=>{
     const url=new URL(request.url);
+    const origin=url.origin;
     const sessionInfo=url.pathname==='/api/auth/session' && request.method==='GET';
-    const ready=configured && origin===url.origin;
+    const ready=configured && origins.has(origin);
     try {
       if (sessionInfo && !ready) return json({provider:'github',ready:false});
       if (!ready) return json({message:'Развёртывание студии ещё настраивается.'},503);

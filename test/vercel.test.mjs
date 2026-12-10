@@ -44,9 +44,11 @@ test('GitHub users can create isolated studios, accept invitations and customise
   await migrate(client);
   const db=workerDatabase(client);
   const origin='https://studio.example.test';
+  const alias='https://yatam.example.test';
   const env={STUDIO_URL:origin,TURSO_DATABASE_URL:'file:test.db',TURSO_AUTH_TOKEN:'test',
     GITHUB_CLIENT_ID:'test',GITHUB_CLIENT_SECRET:'test',STUDIO_OWNER_GITHUB_ID:'1',
-    RESEND_API_KEY:'test-email-key',YATAM_EMAIL_FROM:'Yatam <login@example.test>'};
+    RESEND_API_KEY:'test-email-key',YATAM_EMAIL_FROM:'Yatam <login@example.test>',
+    STUDIO_ADDITIONAL_ORIGINS:' https://untrusted.example.test/path, '+alias};
   const users={
     owner:{id:1,email:'owner@example.test',name:'Name from GitHub'},
     guest:{id:2,email:'guest@example.test',login:'guest-login'},
@@ -81,9 +83,10 @@ test('GitHub users can create isolated studios, accept invitations and customise
       return Response.json({full_name:'owner/'+name,private:name==='private' || repositoryVisibility==='private',default_branch:'main'});
     }
     if (target.endsWith('/access_token')) {
-      assert.equal(init.body.get('redirect_uri'),origin+'/api/auth/callback');
+      const code=init.body.get('code');
+      assert.equal(init.body.get('redirect_uri'),(code==='owner-on-alias'?alias:origin)+'/api/auth/callback');
       assert.match(init.body.get('code_verifier'),/^[a-zA-Z0-9_-]{43}$/);
-      return Response.json({access_token:init.body.get('code')});
+      return Response.json({access_token:code==='owner-on-alias'?'owner':code});
     }
     if (target.includes('/users/')) {
       const identity=Object.values(users).find(user=>target.endsWith('/'+user.login));
@@ -94,19 +97,20 @@ test('GitHub users can create isolated studios, accept invitations and customise
       [{email:identity.email,primary:true,verified:identity.verified!==false}] : {id:identity.id,name:identity.name,login:identity.login});
   };
   const handle=createVercelHandler({env,database:async()=>db,network});
-  const call=(path,{cookie,body,headers,method=body?'PUT':'GET'}={})=>handle(new Request(origin+path,{
+  const call=(path,{cookie,body,headers,host=origin,method=body?'PUT':'GET'}={})=>handle(new Request(host+path,{
     method,headers:{
       ...(cookie?{Cookie:cookie}:{}),...(body?{'Content-Type':'application/json'}:{}),...headers,
     },body:body?JSON.stringify(body):undefined,
   }));
-  async function login(name,badState=false) {
-    const login=await call('/api/auth/login?studio=main');
+  async function login(name,badState=false,host=origin) {
+    const login=await call('/api/auth/login?studio=main',{host});
     assert.equal(login.status,303);
     const url=new URL(login.headers.get('location'));
     assert.equal(url.origin,'https://github.com');
+    assert.equal(url.searchParams.get('redirect_uri'),host+'/api/auth/callback');
     assert.equal(url.searchParams.get('code_challenge_method'),'S256');
     const flow=login.headers.getSetCookie()[0].split(';')[0];
-    return call('/api/auth/callback?code='+name+'&state='+(badState?'false':url.searchParams.get('state')),{cookie:flow});
+    return call('/api/auth/callback?code='+name+'&state='+(badState?'false':url.searchParams.get('state')),{cookie:flow,host});
   }
   const session=res=>res.headers.getSetCookie().find(value=>value.startsWith('__Host-studio-session='))?.split(';')[0];
   assert.equal((await call('/api/studios',{headers:{'oai-authenticated-user-id':'fake','oai-authenticated-user-email':'owner@example.test'}})).status,401);
@@ -119,6 +123,11 @@ test('GitHub users can create isolated studios, accept invitations and customise
   assert.equal((await call('/api/studios',{cookie:other,body:{name:'Own studio',id:ownId}})).status,200);
   assert.equal((await (await call('/api/access?studio='+ownId,{cookie:other})).json()).role,'creator');
   const ownerLogin=await login('owner'), owner=session(ownerLogin);
+  const aliasedOwner=session(await login('owner-on-alias',false,alias));
+  assert.ok(aliasedOwner);
+  assert.equal((await (await call('/api/access?studio=main',{cookie:aliasedOwner,host:alias})).json()).role,'creator');
+  assert.equal((await (await call('/api/auth/session',{host:'https://untrusted.example.test'})).json()).ready,false);
+  assert.equal((await call('/api/auth/login',{host:'https://studio.example.test.evil.test'})).status,503);
   assert.equal(ownerLogin.headers.get('location'),'/?studio=main');
   assert.match(ownerLogin.headers.getSetCookie()[1],/Secure; HttpOnly; SameSite=Lax/);
   assert.equal((await (await call('/api/access?studio=main',{cookie:owner})).json()).role,'creator');
@@ -145,8 +154,8 @@ test('GitHub users can create isolated studios, accept invitations and customise
   assert.equal((await call('/api/workspace?studio=main',{cookie:guest})).status,403);
   assert.equal((await call('/api/studios',{cookie:guest})).status,200);
 
-  const invite=(cookie,action,fields)=>call('/api/invitations',{
-    method:'POST',cookie,body:{action,...fields},headers:{Origin:origin},
+  const invite=(cookie,action,fields,host=origin)=>call('/api/invitations',{
+    method:'POST',cookie,body:{action,...fields},host,headers:{Origin:host},
   });
   assert.equal((await invite(guest,'create',{studio:'main',role:'member'})).status,403);
   assert.equal((await invite(owner,'create',{studio:'main',role:'admin'})).status,400);
@@ -183,14 +192,15 @@ test('GitHub users can create isolated studios, accept invitations and customise
 
   const guestLink=await (await invite(owner,'create',{studio:'main',role:'viewer'})).json();
   const preview=await (await invite(undefined,'guest-inspect',{token:guestLink.token})).json();
+  assert.deepEqual(await (await invite(undefined,'guest-inspect',{token:guestLink.token},alias)).json(),preview);
   assert.deepEqual(Object.keys(preview.invitation).sort(),['name','role']);
   assert.equal(preview.invitation.role,'viewer');
   assert.equal((await invite(undefined,'accept',{token:guestLink.token})).status,401);
   assert.equal((await invite(other,'guest-accept',{token:guestLink.token,name:'Другой'})).status,409);
   assert.equal((await invite(undefined,'guest-accept',{token:guestLink.token,name:' '})).status,400);
   const claims=await Promise.all([
-    invite(undefined,'guest-accept',{token:guestLink.token,name:'Марина'}),
-    invite(undefined,'guest-accept',{token:guestLink.token,name:'Марина'}),
+    invite(undefined,'guest-accept',{token:guestLink.token,name:'Марина'},alias),
+    invite(undefined,'guest-accept',{token:guestLink.token,name:'Марина'},alias),
   ]);
   assert.deepEqual(claims.map(response=>response.status).sort(),[200,404]);
   const acceptedGuest=claims.find(response=>response.ok);
@@ -208,8 +218,8 @@ test('GitHub users can create isolated studios, accept invitations and customise
   const guestMember=(await (await call('/api/access?studio=main',{cookie:owner})).json()).members.find(member=>member.guest);
   assert.equal(guestMember.name,'Марина');
   assert.equal(guestMember.role,'viewer');
-  const device=(cookie,action,fields,headers={Origin:origin})=>call('/api/auth/session',{
-    method:'POST',cookie,body:{action,...fields},headers,
+  const device=(cookie,action,fields,headers={Origin:origin},host=origin)=>call('/api/auth/session',{
+    method:'POST',cookie,body:{action,...fields},headers,host,
   });
   const createDevice=cookie=>device(cookie,'create-device-link',{studio:'main'});
   const useDevice=(token,cookie)=>device(cookie,'accept-device-link',{token});
@@ -224,13 +234,17 @@ test('GitHub users can create isolated studios, accept invitations and customise
   assert.ok(deviceExpiry>Date.now() && deviceExpiry<=Date.now()+600_000);
   assert.equal((await useDevice(original.token)).status,404);
   assert.equal((await useDevice(deviceToken,other)).status,409);
-  const deviceClaims=await Promise.all([useDevice(deviceToken),useDevice(deviceToken)]);
+  assert.equal((await device(undefined,'accept-device-link',{token:deviceToken},{Origin:origin},alias)).status,403);
+  const deviceClaims=await Promise.all([
+    device(undefined,'accept-device-link',{token:deviceToken},{Origin:alias},alias),
+    device(undefined,'accept-device-link',{token:deviceToken},{Origin:alias},alias),
+  ]);
   assert.deepEqual(deviceClaims.map(response=>response.status).sort(),[200,404]);
   const deviceClaim=deviceClaims.find(response=>response.ok);
   const addedDevice=session(deviceClaim);
   assert.ok(addedDevice && addedDevice!==namedGuest);
   assert.deepEqual(await deviceClaim.json(),{studioId:'main'});
-  assert.deepEqual(await (await call('/api/profile',{cookie:addedDevice})).json(),guestProfile);
+  assert.deepEqual(await (await call('/api/profile',{cookie:addedDevice,host:alias})).json(),guestProfile);
   assert.equal((await (await call('/api/access?studio=main',{cookie:addedDevice})).json()).role,'viewer');
   assert.equal((await call('/api/workspace?studio=main',{cookie:namedGuest})).status,200);
   const expiredDevice=await (await createDevice(addedDevice)).json();
