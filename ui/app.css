@@ -737,3 +737,26 @@ dialog:has(.command-panel) { margin-top: min(15vh,110px); max-width: min(94vw,57
 .studio-invite-link[hidden] { display:none }
 .studio-invite-link label { flex:1 1 190px }
 .studio-invitation-settings [data-invite-feedback] { margin:8px 0 }
+.github-setup,.github-connection,.github-feed { padding:14px }
+.github-setup { max-width:540px }
+.github-connection { margin-bottom:12px }
+.github-connection-head,.github-controls,.github-activity-meta { display:flex; flex-wrap:wrap; align-items:center; gap:5px 10px }
+.github-connection-head { justify-content:space-between }
+.github-connection-head h2 { margin:0 0 3px; font-size:.97rem; overflow-wrap:anywhere }
+.github-connection-head p,.github-feedback { margin:0 }
+.github-settings { margin-top:10px; padding-top:9px; border-top:1px solid var(--line); font-size:.82rem }
+.github-settings summary { width:fit-content; cursor:pointer; color:var(--muted) }
+.github-settings[open] .github-repository-form { margin-top:11px }
+.github-repository-form { display:grid; gap:8px; max-width:480px }
+.github-activity-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; align-items:start }
+.github-feed .card-head { margin:0; gap:8px }
+.github-list-link { color:var(--muted); font-size:.75rem; white-space:nowrap }
+.github-activity-list { list-style:none; margin:9px 0 0; padding:0 }
+.github-activity-row { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; padding:9px 0; border-top:1px solid var(--line) }
+.github-activity-row:last-child { padding-bottom:0 }
+.github-activity-main { min-width:0 }
+.github-activity-title { color:var(--ink); font-size:.86rem; font-weight:550; overflow-wrap:anywhere }
+.github-activity-meta { margin-top:4px; color:var(--muted); font-size:.73rem; overflow-wrap:anywhere }
+.github-activity-meta code { padding:1px 5px; border:1px solid var(--line); border-radius:4px; background:var(--raised) }
+.github-activity-row .badge { flex:none; white-space:nowrap }
+@media (max-width:760px) { .github-activity-grid { grid-template-columns:1fr } }

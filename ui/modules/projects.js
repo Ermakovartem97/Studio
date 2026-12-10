@@ -6,6 +6,7 @@ import { contextFor } from '../core/navigation.js';
 import { isModuleEnabled, projectSections } from '../core/modules.js';
 import { resolvedRecord } from '../core/relations.js';
 import { recordLinksPanel } from '../core/relation-panel.js';
+import { mountGitHub, projectGitHub, refreshGitHub, saveGitHub, unlinkGitHub } from './project-github.js';
 
 const stages = { development:'В разработке', live:'Запущен' };
 const projectFields = {
@@ -122,7 +123,12 @@ export default {
   },
   routeTitle({id}) { return id ? lookup('projects',id)?.name : undefined; },
   create:{label:'Проект',action:'project'},
-  projectSections:{map:{title:'Карта сервисов',render:mapPage}},
+  projectSections:{map:{title:'Карта сервисов',render:mapPage},github:{title:'GitHub',render:projectGitHub}},
+  actions:{'github-refresh':refreshGitHub,'github-unlink':unlinkGitHub},
+  submit:saveGitHub,
+  afterRender(root,{page,tab}) {
+    if (page==='project' && tab==='github') mountGitHub(root);
+  },
   search:()=>data.projects.map(project=>resolvedRecord('projects',project))
     .map(project=>({kind:'route',id:'project/'+project.id,label:project.name,detail:'Проект',context:project.description})),
 };

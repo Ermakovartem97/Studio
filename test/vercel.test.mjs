@@ -21,7 +21,21 @@ test('GitHub users can create isolated studios, accept invitations and customise
     different:{id:5,email:'guest@example.test'},
     newcomer:{id:6,email:'newcomer@example.test',login:'newcomer'},
   };
+  let repositoryCalls=0, repositoryVisibility='public';
+  const sha='a'.repeat(40);
   const network=async (target,init)=>{
+    if (target.startsWith('https://api.github.com/repos/')) {
+      repositoryCalls++;
+      assert.equal(init.headers.Authorization,undefined);
+      if (target.includes('/commits?')) return Response.json([
+        {sha,commit:{message:'Initial update\nDetails',author:{name:'Example',date:'2026-01-02T08:00:00Z'}}},
+      ]);
+      if (target.includes('/pulls?')) return Response.json([
+        {number:3,title:'Update',state:'closed',merged_at:'2026-01-02T08:00:00Z',user:{login:'example'}},
+      ]);
+      const name=target.endsWith('/owner/private')?'private':'repo';
+      return Response.json({full_name:'owner/'+name,private:name==='private' || repositoryVisibility==='private',default_branch:'main'});
+    }
     if (target.endsWith('/access_token')) {
       assert.equal(init.body.get('redirect_uri'),origin+'/api/auth/callback');
       assert.match(init.body.get('code_verifier'),/^[a-zA-Z0-9_-]{43}$/);
@@ -120,6 +134,33 @@ test('GitHub users can create isolated studios, accept invitations and customise
   const {invitations:[revocable]}=await (await call('/api/invitations?studio=main',{cookie:owner})).json();
   assert.equal((await invite(owner,'revoke',{id:revocable.id})).status,200);
   assert.equal((await invite(guest,'inspect',{token:revokedLink.token})).status,404);
+
+  const github='/api/project-github?studio=main&project=p';
+  const validate=(cookie,repository)=>call(github,{cookie,method:'POST',body:{repository},headers:{Origin:origin}});
+  assert.equal((await call(github)).status,401);
+  assert.equal((await call(github,{cookie:owner})).status,404);
+  assert.equal((await validate(other,'owner/repo')).status,403);
+  assert.equal((await validate(owner,'https://example.test/owner/repo')).status,400);
+  assert.equal((await validate(owner,'owner/private')).status,404);
+  assert.deepEqual(await (await validate(owner,'https://github.com/owner/repo.git')).json(),{repository:'owner/repo',branch:'main'});
+  const linked={...data,projects:[{...data.projects[0],githubRepository:'owner/repo'}]};
+  assert.equal((await call('/api/workspace?studio=main',{cookie:owner,body:{data:linked,revision:1,scope:['projects']}})).status,200);
+  const result=await call(github,{cookie:other});
+  assert.equal(result.status,200);
+  const activity=await result.json();
+  assert.equal(activity.commits[0].sha,sha);
+  assert.equal(activity.commits[0].message,'Initial update');
+  assert.equal(activity.pulls[0].status,'merged');
+  const calls=repositoryCalls;
+  assert.deepEqual(await (await call(github+'&refresh=1',{cookie:owner})).json(),activity);
+  assert.equal(repositoryCalls,calls);
+  assert.equal((await call(github.replace('project=p','project=unknown'),{cookie:owner})).status,404);
+  await db.prepare('UPDATE studio_github_cache SET updated_at=?').bind(Date.now()-6*60*1000).run();
+  repositoryVisibility='private';
+  assert.equal((await call(github,{cookie:owner})).status,404);
+  assert.equal((await call('/api/workspace?studio=main',{cookie:owner,body:{data,revision:2,scope:['projects']}})).status,200);
+  assert.equal((await call(github,{cookie:owner})).status,404);
+
   assert.equal((await call('/api/auth/logout',{cookie:owner,method:'POST',headers:{Origin:origin}})).status,303);
   assert.equal((await call('/api/studios',{cookie:owner})).status,401);
 });

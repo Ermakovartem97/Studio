@@ -16,7 +16,7 @@ catch (error) {
 const server = await Promise.all(['studio-server.mjs','worker.mjs'].map(file=>readFile(file,'utf8')));
 const shared = await Promise.all(['relation-data','workspace-scope'].map(name=>readFile('ui/core/'+name+'.js','utf8')));
 await writeFile('dist/server/index.js', 'const assets = ' + JSON.stringify(assets) + ';\n'
-  + shared.map(code=>code.replace(/^export /gm,'')).concat(server).join('\n'));
+  + shared.map(code=>code.replace(/^export /gm,'')).concat(server).join('\n') + '\nexport { getStudioAccess };\n');
 
 const journal=JSON.parse(await readFile('drizzle/meta/_journal.json','utf8'));
 const migrations=await Promise.all(journal.entries.map(async ({tag})=>({

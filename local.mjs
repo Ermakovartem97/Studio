@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync } from 'node:fs';
 import worker from './dist/server/index.js';
+import { projectGitHubRoute } from './server/project-github.mjs';
 
 const db = new DatabaseSync(process.env.STUDIO_DB || process.env.DUET_DB || (existsSync('duet.sqlite') ? 'duet.sqlite' : 'studio.sqlite'));
 const email=process.env.STUDIO_CREATOR_EMAIL || 'local@studio.test';
@@ -42,9 +43,13 @@ createServer(async (req, res) => {
     headers.set('oai-authenticated-user-email',email);
     const origin = 'http://' + (req.headers.host || '127.0.0.1:' + port);
     const body = ['GET', 'HEAD'].includes(req.method) ? undefined : req;
-    const response = await worker.fetch(new Request(origin + req.url, {
+    const request=new Request(origin + req.url, {
       method: req.method, headers, body, duplex: body ? 'half' : undefined,
-    }), { DB, STUDIO_CREATOR_EMAIL:email });
+    });
+    const url=new URL(request.url);
+    const response=url.pathname==='/api/project-github'
+      ? await projectGitHubRoute(request,url,DB,email,fetch,email)
+      : await worker.fetch(request,{ DB, STUDIO_CREATOR_EMAIL:email });
     res.writeHead(response.status, Object.fromEntries(response.headers));
     res.end(Buffer.from(await response.arrayBuffer()));
   } catch {
