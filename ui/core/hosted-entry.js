@@ -1,5 +1,6 @@
 import { $, esc, main } from './ui.js';
 import { bindGuestInvitation, carryInvitation, renderGuestInvitation } from './invitations.js';
+import { showDeviceEntry } from './guest-devices.js';
 
 function emailForm() {
   return `<form class="hosted-email-form" id="email-login">
@@ -62,6 +63,7 @@ export async function showHostedEntry() {
   if (access?.provider!=='github') return false;
   document.documentElement.dataset.hosting='vercel';
   document.documentElement.toggleAttribute('data-guest-session',Boolean(access.guest));
+  if (showDeviceEntry(access,()=>carryInvitation(true))) return true;
   carryInvitation(access.authenticated);
   if (access.authenticated) {
     $('.top-actions').insertAdjacentHTML('beforeend',`<form action="/api/auth/logout" method="post">

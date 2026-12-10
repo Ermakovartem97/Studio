@@ -39,7 +39,7 @@ export async function renderGuestInvitation() {
       <p class="sub">Тебя пригласили в «${esc(invitation.name)}». Твоя роль — ${esc(roles[invitation.role])}.</p>
       <label>Твоё имя<input name="name" autocomplete="name" maxlength="60" required></label>
       <div class="actions"><button type="submit" class="button primary">Подключиться к студии</button></div>
-      <p class="meta">Вход по приглашению сохранится в этом браузере. На другом устройстве понадобится новая ссылка.</p>
+      <p class="meta">Вход сохранится в этом браузере. Ссылку для другого устройства можно создать в настройках профиля.</p>
       <p class="meta hosted-email-feedback" role="status" hidden></p>
     </form>`;
   } catch (error) {

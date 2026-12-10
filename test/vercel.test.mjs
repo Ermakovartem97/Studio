@@ -208,11 +208,44 @@ test('GitHub users can create isolated studios, accept invitations and customise
   const guestMember=(await (await call('/api/access?studio=main',{cookie:owner})).json()).members.find(member=>member.guest);
   assert.equal(guestMember.name,'Марина');
   assert.equal(guestMember.role,'viewer');
+  const device=(cookie,action,fields,headers={Origin:origin})=>call('/api/auth/session',{
+    method:'POST',cookie,body:{action,...fields},headers,
+  });
+  const createDevice=cookie=>device(cookie,'create-device-link',{studio:'main'});
+  const useDevice=(token,cookie)=>device(cookie,'accept-device-link',{token});
+  assert.equal((await createDevice(owner)).status,403);
+  assert.equal((await device(namedGuest,'create-device-link',{studio:ownId})).status,403);
+  assert.equal((await device(namedGuest,'create-device-link',{studio:'main'},{})).status,403);
+  const original=await (await createDevice(namedGuest)).json();
+  const next=await createDevice(namedGuest);
+  assert.equal(next.status,201);
+  const {token:deviceToken,expiresAt:deviceExpiry}=await next.json();
+  assert.match(deviceToken,/^[A-Za-z0-9_-]{43}$/);
+  assert.ok(deviceExpiry>Date.now() && deviceExpiry<=Date.now()+600_000);
+  assert.equal((await useDevice(original.token)).status,404);
+  assert.equal((await useDevice(deviceToken,other)).status,409);
+  const deviceClaims=await Promise.all([useDevice(deviceToken),useDevice(deviceToken)]);
+  assert.deepEqual(deviceClaims.map(response=>response.status).sort(),[200,404]);
+  const deviceClaim=deviceClaims.find(response=>response.ok);
+  const addedDevice=session(deviceClaim);
+  assert.ok(addedDevice && addedDevice!==namedGuest);
+  assert.deepEqual(await deviceClaim.json(),{studioId:'main'});
+  assert.deepEqual(await (await call('/api/profile',{cookie:addedDevice})).json(),guestProfile);
+  assert.equal((await (await call('/api/access?studio=main',{cookie:addedDevice})).json()).role,'viewer');
+  assert.equal((await call('/api/workspace?studio=main',{cookie:namedGuest})).status,200);
+  const expiredDevice=await (await createDevice(addedDevice)).json();
+  await db.prepare('UPDATE studio_guest_device_links SET expires_at=?').bind(Date.now()-1000).run();
+  assert.equal((await useDevice(expiredDevice.token)).status,404);
+  const signedOutDevice=await (await createDevice(addedDevice)).json();
+  assert.equal((await call('/api/auth/logout',{cookie:addedDevice,method:'POST',headers:{Origin:origin}})).status,303);
+  assert.equal((await useDevice(signedOutDevice.token)).status,404);
   assert.equal((await invite(undefined,'guest-inspect',{token:guestLink.token})).status,404);
   const expiring=await (await invite(owner,'create',{studio:'main',role:'member'})).json();
   await db.prepare('UPDATE studio_invitations SET expires_at=? WHERE id=?').bind(Date.now()-1000,expiring.id).run();
   assert.equal((await invite(undefined,'guest-accept',{token:expiring.token,name:'Марина'})).status,404);
+  const removedDevice=await (await createDevice(namedGuest)).json();
   assert.equal((await call('/api/access?studio=main',{cookie:owner,body:{action:'revoke',email:guestMember.email}})).status,200);
+  assert.equal((await useDevice(removedDevice.token)).status,404);
   assert.equal((await call('/api/workspace?studio=main',{cookie:namedGuest})).status,403);
 
   const emailAuth=(body,headers={Origin:origin})=>call('/api/auth/email',{body,method:'POST',headers});

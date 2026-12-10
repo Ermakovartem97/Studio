@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { newSession } from './vercel-auth.mjs';
+import { guestSessionAge, newSession } from './vercel-auth.mjs';
 
 const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store'}});
 const failure=(message,status)=>json({message},status);
@@ -113,7 +113,7 @@ async function redeemGuestInvitation(input,db) {
   }
   const id=randomUUID();
   const userId='guest:'+id, email=id+'@guests.yatam.invalid';
-  const session=newSession(90*24*60*60);
+  const session=newSession(guestSessionAge);
   // The token is consumed, membership granted and the session created in one write batch.
   const [accepted]=await db.batch([
     {sql:`UPDATE studio_invitations SET accepted_email=? WHERE id=(

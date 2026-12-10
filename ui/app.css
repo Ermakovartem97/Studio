@@ -722,6 +722,11 @@ dialog:has(.command-panel) { margin-top: min(15vh,110px); max-width: min(94vw,57
 .hosted-email-feedback { margin:0 }
 .hosted-email-form [hidden] { display:none }
 [data-guest-session] [data-studio-create] { display:none }
+.profile-device { display:grid; justify-items:start; gap:8px; padding:14px 18px; border-top:1px solid var(--line) }
+.profile-device h3,.profile-device p { margin:0 }
+.profile-device-output { display:grid; justify-items:start; gap:7px; width:100%; max-width:480px }
+.profile-device-output[hidden] { display:none }
+.profile-device-output label { width:100% }
 .studio-welcome { width: min(100%,800px); margin: clamp(12px,4vw,48px) auto }
 .studio-welcome-grid { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:14px }
 .studio-welcome-grid .card,.studio-welcome-owned { padding:18px }

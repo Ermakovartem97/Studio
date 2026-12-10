@@ -4,6 +4,7 @@ import { applyTheme } from './themes.js';
 import { canManageStudio, roleNames, studioAccess, teamPanel } from './studio-access.js';
 import { moduleSettingsPanel } from './module-settings.js';
 import { enabledModules } from './modules.js';
+import { bindDeviceSettings, deviceSettings } from './guest-devices.js';
 
 const defaults={name:'',role:'',bio:'',accent:'violet',startPage:'',reduceMotion:false,searchShortcut:true,widgets:['date','clock']};
 
@@ -117,6 +118,7 @@ export function profilePage(modules,requestedPanel) {
         <label class="profile-setting">Стартовая страница<select name="startPage">${startPageOptions(modules,profile.startPage)}</select></label>
         <label class="profile-setting profile-toggle"><span>Горячая клавиша поиска <small>Ctrl / ⌘ + K</small></span><input type="checkbox" role="switch" name="searchShortcut" ${profile.searchShortcut?'checked':''}></label>
         <label class="profile-setting profile-toggle"><span>Уменьшить анимацию</span><input type="checkbox" role="switch" name="reduceMotion" ${profile.reduceMotion?'checked':''}></label>
+        ${studioAccess.role && document.documentElement.hasAttribute('data-guest-session')?deviceSettings():''}
       </section>
       ${canManageStudio()?`<section class="profile-panel" id="profile-team" aria-label="Команда" ${hidden('team')}>${teamPanel()}</section>`:''}
       ${canManageStudio() && !studioAccess.archived?`<section class="profile-panel" id="profile-modules" aria-label="Модули" ${hidden('modules')}>${moduleSettingsPanel()}</section>`:''}
@@ -197,6 +199,7 @@ function showProfilePanel(form,panel) {
 }
 
 export function bindProfile({refresh,renderRail}) {
+  bindDeviceSettings(main);
   main.addEventListener('input',event=>{
     const input=event.target;
     const form=input.form;

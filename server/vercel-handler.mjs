@@ -4,6 +4,7 @@ import { activeSession, authRoute, issueSession, sessionGitHubProfile } from './
 import { emailAuthRoute, emailLoginEnabled } from './vercel-email-auth.mjs';
 import { invitationRoute } from './vercel-invitations.mjs';
 import { projectGitHubRoute } from './project-github.mjs';
+import { guestDeviceRoute } from './vercel-guest-devices.mjs';
 
 const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store'}});
 
@@ -25,6 +26,7 @@ export function createVercelHandler({env=process.env,database=getDatabase,networ
       const session=await activeSession(db,request);
       const guest=Boolean(session?.user_id.startsWith('guest:'));
       if (sessionInfo) return json({provider:'github',ready:true,emailLogin:emailLoginEnabled(env),authenticated:Boolean(session),guest});
+      if (url.pathname==='/api/auth/session' && request.method==='POST') return await guestDeviceRoute(request,origin,db,session);
       if (url.pathname==='/api/invitations') return await invitationRoute(request,url,db,session,network);
       if (!session) return json({message:'Войди в Yatam.',code:'sign_in_required'},401);
       if (guest && url.pathname==='/api/studios' && request.method==='PUT') {

@@ -3,6 +3,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 const sessionName='__Host-studio-session';
 const flowName='__Host-studio-oauth';
 const week=7*24*60*60;
+export const guestSessionAge=90*24*60*60;
 const random=()=>randomBytes(32).toString('base64url');
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const validToken=value=>typeof value==='string' && /^[A-Za-z0-9_-]{43}$/.test(value);
@@ -33,7 +34,7 @@ function redirect(location,cookies=[]) {
 export async function activeSession(db,request) {
   const token=readCookie(request,sessionName);
   if (!validToken(token)) return null;
-  return await db.prepare(`SELECT s.user_id, s.email, a.display_name,
+  return await db.prepare(`SELECT s.token_hash AS session_hash, s.user_id, s.email, a.display_name,
     COALESCE(a.github_id, CASE WHEN a.user_id LIKE 'github:%' THEN a.user_id END) AS github_id FROM studio_auth_sessions s
     JOIN studio_auth_accounts a ON a.email=s.email AND a.user_id=s.user_id
     WHERE s.token_hash=? AND s.expires_at>?`).bind(digest(token),Date.now()).first();
