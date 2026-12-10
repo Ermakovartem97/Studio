@@ -20,5 +20,7 @@ jobs:
         run: git ls-files -z '*.js' '*.mjs' | xargs -0 -n 1 node --check
       - name: Собрать приложение
         run: |
+          npm ci
           npm run build
           node --check dist/server/index.js
+          npm test

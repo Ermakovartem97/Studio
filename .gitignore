@@ -6,4 +6,5 @@ dist/
 .env.*
 !.env.example
 .openai/
+.vercel/
 node_modules/

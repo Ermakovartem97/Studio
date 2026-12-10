@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createClient } from '@libsql/client';
+import { migrate, workerDatabase } from '../server/vercel-db.mjs';
+import { createVercelHandler } from '../server/vercel-handler.mjs';
+
+test('GitHub sign-in admits the owner and invited members, with studio roles enforced',async t=>{
+  const client=createClient({url:'file::memory:'});
+  t.after(()=>client.close());
+  await migrate(client);
+  await migrate(client);
+  const db=workerDatabase(client);
+  const origin='https://studio.example.test';
+  const env={STUDIO_URL:origin,TURSO_DATABASE_URL:'file:test.db',TURSO_AUTH_TOKEN:'test',
+    GITHUB_CLIENT_ID:'test',GITHUB_CLIENT_SECRET:'test',STUDIO_OWNER_GITHUB_ID:'1'};
+  const users={
+    owner:{id:1,email:'owner@example.test'},
+    guest:{id:2,email:'guest@example.test'},
+    other:{id:3,email:'other@example.test'},
+    unverified:{id:4,email:'guest@example.test',verified:false},
+    different:{id:5,email:'guest@example.test'},
+  };
+  const network=async (target,init)=>{
+    if (target.endsWith('/access_token')) {
+      assert.equal(init.body.get('redirect_uri'),origin+'/api/auth/callback');
+      assert.match(init.body.get('code_verifier'),/^[a-zA-Z0-9_-]{43}$/);
+      return Response.json({access_token:init.body.get('code')});
+    }
+    const identity=users[init.headers.Authorization.slice(7)];
+    return Response.json(target.endsWith('/emails') ?
+      [{email:identity.email,primary:true,verified:identity.verified!==false}] : {id:identity.id});
+  };
+  const handle=createVercelHandler({env,database:async()=>db,network});
+  const call=(path,{cookie,body,headers,method='GET'}={})=>handle(new Request(origin+path,{
+    method:body?'PUT':method,headers:{
+      ...(cookie?{Cookie:cookie}:{}),...(body?{'Content-Type':'application/json'}:{}),...headers,
+    },body:body?JSON.stringify(body):undefined,
+  }));
+  async function login(name,badState=false) {
+    const login=await call('/api/auth/login?studio=main');
+    assert.equal(login.status,303);
+    const url=new URL(login.headers.get('location'));
+    assert.equal(url.origin,'https://github.com');
+    assert.equal(url.searchParams.get('code_challenge_method'),'S256');
+    const flow=login.headers.getSetCookie()[0].split(';')[0];
+    return call('/api/auth/callback?code='+name+'&state='+(badState?'false':url.searchParams.get('state')),{cookie:flow});
+  }
+  const session=res=>res.headers.getSetCookie().find(value=>value.startsWith('__Host-studio-session='))?.split(';')[0];
+  assert.equal((await call('/api/studios',{headers:{'oai-authenticated-user-id':'fake','oai-authenticated-user-email':'owner@example.test'}})).status,401);
+  assert.equal((await login('owner',true)).headers.get('location'),'/?login=invalid');
+  assert.equal((await login('other')).headers.get('location'),'/?login=invite');
+  const ownerLogin=await login('owner'), owner=session(ownerLogin);
+  assert.equal(ownerLogin.headers.get('location'),'/?studio=main');
+  assert.match(ownerLogin.headers.getSetCookie()[1],/Secure; HttpOnly; SameSite=Lax/);
+  assert.equal((await (await call('/api/access?studio=main',{cookie:owner})).json()).role,'creator');
+  assert.equal((await call('/api/access?studio=main',{cookie:owner,body:{action:'grant',email:'guest@example.test',role:'member'}})).status,200);
+  assert.equal((await login('unverified')).headers.get('location'),'/?login=invalid');
+  const guest=session(await login('guest'));
+  assert.ok(guest);
+  assert.equal((await login('different')).headers.get('location'),'/?login=invite');
+  assert.equal((await call('/api/access?studio=main',{cookie:guest,body:{action:'rename',name:'New name'}})).status,403);
+  const data={projects:[{id:'p',name:'Shared project'}],tasks:[],ideas:[],transactions:[],services:[],models:{},demo:false};
+  assert.equal((await call('/api/workspace?studio=main',{cookie:guest,body:{data,revision:0,scope:['projects']}})).status,200);
+  assert.deepEqual((await (await call('/api/workspace?studio=main',{cookie:owner})).json()).data,data);
+  assert.equal((await call('/api/access?studio=main',{cookie:owner,body:{action:'grant',email:'guest@example.test',role:'viewer'}})).status,200);
+  assert.equal((await call('/api/workspace?studio=main',{cookie:guest,body:{data,revision:1,scope:['projects']}})).status,403);
+  assert.equal((await call('/api/access?studio=main',{cookie:owner,body:{action:'revoke',email:'guest@example.test'}})).status,200);
+  assert.equal((await call('/api/workspace?studio=main',{cookie:guest})).status,401);
+  assert.equal((await call('/api/auth/logout',{cookie:owner,method:'POST',headers:{Origin:origin}})).status,303);
+  assert.equal((await call('/api/studios',{cookie:owner})).status,401);
+});

@@ -136,7 +136,7 @@ export default {
         return json({message:'Неверный список модулей.'},400);
       }
       const prior=await db.prepare('SELECT revision, payload FROM studio_workspaces WHERE studio_id = ?').bind(studioId).first();
-      const previous=prior ? JSON.parse(prior.payload) : {demo:studioId===initialStudioId};
+      const previous=prior ? JSON.parse(prior.payload) : {demo:studioId===initialStudioId && env.STUDIO_EMPTY_START!==true};
       if (access.role!=='creator') {
         if (access.role==='member' && memberChangedStructure(previous,data)) return json({message:'Настройки пространства меняет создатель или администратор.'},403);
         if (previous.demo!==data.demo) return json({message:'Очистить всё пространство может только создатель.'},403);

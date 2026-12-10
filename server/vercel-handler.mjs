@@ -1,0 +1,35 @@
+import worker from '../dist/server/index.js';
+import { getDatabase } from './vercel-db.mjs';
+import { activeSession, authRoute } from './vercel-auth.mjs';
+
+const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store'}});
+
+export function createVercelHandler({env=process.env,database=getDatabase,network=fetch}={}) {
+  const origin=env.STUDIO_URL || (env.VERCEL_PROJECT_PRODUCTION_URL ? 'https://'+env.VERCEL_PROJECT_PRODUCTION_URL : '');
+  const configured=Boolean(origin && env.TURSO_DATABASE_URL && env.TURSO_AUTH_TOKEN &&
+    env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET && /^[1-9][0-9]*$/.test(env.STUDIO_OWNER_GITHUB_ID ?? ''));
+  return async request=>{
+    const url=new URL(request.url);
+    const sessionInfo=url.pathname==='/api/auth/session' && request.method==='GET';
+    const ready=configured && origin===url.origin;
+    try {
+      if (sessionInfo && !ready) return json({provider:'github',ready:false});
+      if (!ready) return json({message:'Развёртывание студии ещё настраивается.'},503);
+      const auth=await authRoute(request,url,origin,env,database,network);
+      if (auth) return auth;
+      const db=await database(env);
+      const session=await activeSession(db,request);
+      if (sessionInfo) return json({provider:'github',ready:true,authenticated:Boolean(session)});
+      if (!session) return json({message:'Войди через GitHub.',code:'sign_in_required'},401);
+      const headers=new Headers(request.headers);
+      headers.set('oai-authenticated-user-id',session.user_id);
+      headers.set('oai-authenticated-user-email',session.email);
+      return worker.fetch(new Request(request,{headers}),{DB:db,STUDIO_EMPTY_START:true});
+    } catch (error) {
+      // Avoid recording OAuth codes, cookies or provider connection strings.
+      console.error('Studio request failed:',error.name);
+      return sessionInfo ? json({provider:'github',ready:true,unavailable:true},503) :
+        json({message:'Студия временно недоступна.'},503);
+    }
+  };
+}

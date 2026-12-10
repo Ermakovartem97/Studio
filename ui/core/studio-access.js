@@ -17,8 +17,9 @@ export async function requestAccess(change) {
     const response=await fetch(studioEndpoint('/api/access'),{cache:'no-store',...(change ? {
       method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(change),
     } : {})});
-    const result=await response.json().catch(()=>({}));
-    if (!response.ok) throw new Error(result.message || 'Не удалось проверить доступ к студии.');
+    let result=await response.json().catch(()=>({}));
+    if (!change && response.status===401 && result.code==='sign_in_required') result={role:null};
+    else if (!response.ok) throw new Error(result.message || 'Не удалось проверить доступ к студии.');
     if (change) document.dispatchEvent(new Event('studio-committed'));
     if (sequence!==accessRequest) return false;
     const previous=studioAccess;
@@ -53,7 +54,9 @@ export function teamPanel() {
     ${button('Переименовать','','data-team-action="rename"')}
   </div></section><section class="studio-team-section">
     <div class="studio-team-heading"><h2>Участники студии</h2>${button('Скопировать ссылку','','data-team-action="copy"')}</div>
-    <p class="meta">Выдай роль по email аккаунта. После входа эта студия появится в списке «По приглашению». Для текущего хостинга добавь тот же адрес в закрытый список доступа к сайту.</p>
+    <p class="meta">${document.documentElement.dataset.hosting==='vercel'
+      ? 'Выдай роль на основной подтверждённый email аккаунта GitHub. После входа эта студия появится в списке «По приглашению».'
+      : 'Выдай роль по email аккаунта. После входа эта студия появится в списке «По приглашению». Для текущего хостинга добавь тот же адрес в закрытый список доступа к сайту.'}</p>
     <div class="studio-team-add">
       <label>Email<input type="email" data-team-email maxlength="254" placeholder="name@example.com"></label>
       <label>Роль<select data-team-role>${options(assignable,'member')}</select></label>

@@ -11,26 +11,30 @@ import { bindRecordLinks } from './core/relation-panel.js';
 import { prepareRecordLinks } from './core/relations.js';
 import { bindModuleSettings } from './core/module-settings.js';
 import { bindStudioSync, confirmDraftNavigation } from './core/studio-sync.js';
+import { showHostedEntry } from './core/hosted-entry.js';
 
 import './workspace/actions.js';
 
 import './core/command.js';
 
-bindProfile({refresh:()=>{ render(); renderWidgets(); },renderRail:refreshRail});
-bindStudioTeam(main,refreshRail);
-bindModuleSettings(main,refreshRail);
-bindRecordLinks();
-await Promise.allSettled([loadStudioDirectory(),loadProfile()]);
-bindStudioDirectory();
-if (selectedStudioId) await loadStudioAccess();
-const seed=selectedStudioId==='main' ? demo : ()=>({projects:[],ideas:[],tasks:[],transactions:[],services:[],models:{},demo:false});
-configureWorkspace(seed,state=>{ assignTaskNumbers(state); prepareRecordLinks(state); });
-if (studioAccess.role && !studioAccess.archived) {
-  await syncWorkspace().catch(()=>{});
+if (!await showHostedEntry()) {
+  bindProfile({refresh:()=>{ render(); renderWidgets(); },renderRail:refreshRail});
+  bindStudioTeam(main,refreshRail);
+  bindModuleSettings(main,refreshRail);
+  bindRecordLinks();
+  await Promise.allSettled([loadStudioDirectory(),loadProfile()]);
+  bindStudioDirectory();
+  if (selectedStudioId) await loadStudioAccess();
+  const seed=selectedStudioId==='main' && document.documentElement.dataset.hosting!=='vercel' ? demo :
+    ()=>({projects:[],ideas:[],tasks:[],transactions:[],services:[],models:{},demo:false});
+  configureWorkspace(seed,state=>{ assignTaskNumbers(state); prepareRecordLinks(state); });
+  if (studioAccess.role && !studioAccess.archived) {
+    await syncWorkspace().catch(()=>{});
+  }
+  bindWidgets();
+  bindStudioSync(selectedStudioId,{render,refreshRail,renderWidgets});
+  window.addEventListener('hashchange',event=>{
+    if (confirmDraftNavigation(event)) render();
+  });
+  render();
 }
-bindWidgets();
-bindStudioSync(selectedStudioId,{render,refreshRail,renderWidgets});
-window.addEventListener('hashchange',event=>{
-  if (confirmDraftNavigation(event)) render();
-});
-render();
