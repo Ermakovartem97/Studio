@@ -1,5 +1,5 @@
 import { data, lookup, persist, report, saving } from '../core/store.js';
-import { badge, button, dialog, dueText, empty, esc, field, heading, localToday, main, uid, upcoming } from '../core/ui.js';
+import { badge, button, dialog, dueText, empty, esc, field, heading, localToday, main, options, uid, upcoming } from '../core/ui.js';
 import { projectOptions, projectTitle } from './projects.js';
 import { viewState } from '../workspace/state.js';
 import { render, route } from '../core/navigation.js';
@@ -7,6 +7,7 @@ import { deleteTaskView, openTaskView, saveTaskView, taskViewControls } from './
 import { canWork, lockStudioForm } from '../core/studio-access.js';
 import { lockLinkedFields, resolvedRecord } from '../core/relations.js';
 import { recordLinksPanel } from '../core/relation-panel.js';
+import { studioEndpoint } from '../core/studio-directory.js';
 
 const defaultColumns = [
   {id:'todo',title:'К выполнению',done:false},
@@ -17,10 +18,6 @@ const defaultColumns = [
 const taskTypes = {task:'Задача',feature:'Функция',bug:'Ошибка'};
 
 const taskPriorities = {high:'Высокий',normal:'Обычный',low:'Низкий'};
-
-const typeMarks = {task:'✓',feature:'◆',bug:'!'};
-
-const priorityMarks = {high:'▲',normal:'━',low:'▼'};
 
 const columns = () => data.taskColumns ?? defaultColumns;
 
@@ -80,7 +77,7 @@ function taskBoard(project,context) {
   return `<section class="task-workspace ${viewState.compactCards?'compact-cards':''}" aria-label="Задачи">
     <div class="board-toolbar">
       <div class="board-toolbar-main">
-        <label class="task-search"><span class="search-glyph" aria-hidden="true"></span><span class="sr-only">Поиск задач</span><input type="search" data-filter="taskSearch" placeholder="Поиск или Д-123" value="${esc(viewState.taskSearch)}"></label>
+        <label class="task-search"><span class="search-glyph" aria-hidden="true"></span><span class="sr-only">Поиск задач</span><input type="search" data-filter="taskSearch" placeholder="Поиск задач" value="${esc(viewState.taskSearch)}"></label>
         <div class="board-people" role="group" aria-label="Фильтр по исполнителю">
           ${ownerFilterButton('','Все исполнители')}
           ${owners.map(owner=>ownerFilterButton('person:'+owner,owner,avatar(owner))).join('')}
@@ -128,7 +125,7 @@ function taskResults(scoped,project) {
     (!viewState.taskPriority || taskPriorityOf(task)===viewState.taskPriority) &&
     (!viewState.taskTag || tagsFor(task).includes(viewState.taskTag)) &&
     (!viewState.hideCompleted || !isDone(task)) &&
-    (!search || [taskKey(task),task.title,task.description,...tagsFor(task)].join(' ').toLocaleLowerCase('ru-RU').includes(search)));
+    (!search || [taskKey(task),task.title,task.description,task.owner,...tagsFor(task)].join(' ').toLocaleLowerCase('ru-RU').includes(search)));
   return viewState.taskView==='list' ? taskTable(visible,project) : taskLanes(visible,project);
 }
 
@@ -136,7 +133,7 @@ function taskTable(visible,project) {
   if (!visible.length) return `<section class="card">${empty('По этим условиям задач нет.')}</section>`;
   const labels=columnChoices();
   return `<div class="table-scroll task-table-wrap"><table class="task-table"><thead><tr><th>Задача</th>${project===undefined?'<th>Проект</th>':''}<th>Статус</th><th>Исполнитель</th><th>Приоритет</th><th>Срок</th></tr></thead>
-    <tbody>${visible.map(task=>`<tr><td><button class="row-link" data-action="task" data-id="${esc(task.id)}"><span class="board-key">${taskKey(task)}</span> ${esc(task.title)}</button></td>
+    <tbody>${visible.map(task=>`<tr><td><button class="row-link" data-action="task" data-id="${esc(task.id)}">${esc(task.title)}</button></td>
     ${project===undefined?`<td>${esc(projectTitle(task.project))}</td>`:''}
     <td>${badge(labels[task.stage],isDone(task)?'green':'')}</td><td><span class="board-owner">${avatar(task.owner || '')}<span>${esc(task.owner || 'Без исполнителя')}</span></span></td>
     <td>${taskPriorities[taskPriorityOf(task)]}</td><td>${task.due ? dueText(task.due) : '—'}</td></tr>`).join('')}</tbody></table></div>`;
@@ -157,51 +154,111 @@ function taskLanes(visible,project) {
 function taskCard(task,project) {
   const owner=task.owner || 'Без исполнителя';
   const type=taskTypeOf(task), priority=taskPriorityOf(task), tags=tagsFor(task);
-  return `<article class="board-task" data-task-card="${esc(task.id)}"><span class="drag-handle" aria-hidden="true">⠿</span>
-    ${project===undefined ? `<p class="task-project-name">${esc(projectTitle(task.project))}</p>` : ''}
+  return `<article class="board-task" data-task-card="${esc(task.id)}"><span class="drag-handle" aria-hidden="true" title="Перетащить карточку">⠿</span>
     <button type="button" class="board-task-title" data-action="task" data-id="${esc(task.id)}">${esc(task.title)}</button>
+    ${project===undefined && task.project ? `<p class="task-project-name">${esc(projectTitle(task.project))}</p>` : ''}
     ${viewState.taskCardDescription && task.description ? `<p class="board-task-description">${esc(task.description)}</p>` : ''}
+    ${type!=='task' || priority!=='normal' ? `<div class="board-task-labels">
+      ${type!=='task'?`<span class="board-task-kind" data-type="${type}">${taskTypes[type]}</span>`:''}
+      ${priority!=='normal'?`<span class="board-task-priority" data-priority="${priority}">${taskPriorities[priority]} приоритет</span>`:''}
+    </div>`:''}
     ${viewState.taskCardTags && tags.length ? `<div class="board-tags">${tags.slice(0,3).map(tag=>`<span class="board-tag" title="${esc(tag)}">${esc(tag)}</span>`).join('')}${tags.length>3 ? `<span class="board-tag" aria-label="Ещё меток: ${tags.length-3}">+${tags.length-3}</span>` : ''}</div>` : ''}
-    <footer class="board-task-footer"><div class="board-identifiers">
-      <span class="board-type" data-type="${type}" role="img" aria-label="${taskTypes[type]}" title="${taskTypes[type]}">${typeMarks[type]}</span>
-      <span class="board-key">${taskKey(task)}</span>
-      <span class="board-priority" data-priority="${priority}" role="img" aria-label="Приоритет: ${taskPriorities[priority].toLocaleLowerCase('ru-RU')}" title="Приоритет: ${taskPriorities[priority]}">${priorityMarks[priority]}</span>
-    </div><span class="board-owner" title="${esc(owner)}">${avatar(task.owner || '')}<span>${esc(owner)}</span></span>
-      ${viewState.taskCardDue && task.due ? `<span class="board-due ${!isDone(task) && task.due<localToday?'overdue':''}">${dueText(task.due)}</span>` : ''}</footer>
+    <footer class="board-task-footer">
+      <span class="board-owner" title="${esc(owner)}">${task.owner?avatar(task.owner):''}<span>${esc(owner)}</span></span>
+      ${viewState.taskCardDue && task.due ? `<span class="board-due ${!isDone(task) && task.due<localToday?'overdue':''}" title="Срок">${dueText(task.due)}</span>` : ''}</footer>
   </article>`;
+}
+
+function assigneeField(task) {
+  const selected=task.assigneeId || (task.owner?'previous':'');
+  return `<div class="task-assignee">
+    <label>Исполнитель
+      <select data-task-assignee>${options(task.owner?{[selected]:task.owner}:{},selected,'Без исполнителя')}</select>
+    </label>
+    <input type="hidden" name="owner" value="${esc(task.owner)}">
+    <input type="hidden" name="assigneeId" value="${esc(task.assigneeId)}">
+    <button class="text-btn" type="button" data-assign-self hidden>Назначить себе</button>
+    <small class="meta" data-assignee-status role="status" hidden></small>
+  </div>`;
+}
+
+async function bindAssigneeField(form) {
+  const select=form.querySelector('[data-task-assignee]');
+  const self=form.querySelector('[data-assign-self]');
+  const status=form.querySelector('[data-assignee-status]');
+  const {owner,assigneeId}=form.elements;
+  if (owner.hasAttribute('data-live-field')) {
+    select.disabled=true;
+    status.hidden=false;
+    status.textContent='Исполнитель берётся из связанной записи.';
+    return;
+  }
+  if (!canWork()) return;
+  const assigned={id:select.value,name:owner.value};
+  let members=[];
+  select.addEventListener('change',()=>{
+    const person=members.find(member=>member.id===select.value);
+    assigneeId.value=person?.id ?? (select.value===assigned.id && assigned.id!=='previous'?assigned.id:'');
+    owner.value=person?.name ?? (select.value===assigned.id?assigned.name:'');
+  });
+  status.hidden=false;
+  status.textContent='Загружаю участников…';
+  try {
+    const response=await fetch(studioEndpoint('/api/access')+'&view=task-assignees',{cache:'no-store'});
+    if (!response.ok) throw new Error('Список участников недоступен.');
+    ({assignees:members}=await response.json());
+    if (!form.isConnected) return;
+    members.sort((a,b)=>Number(b.self)-Number(a.self) || a.name.localeCompare(b.name,'ru'));
+    const duplicateNames=new Set(members.filter((member,index)=>members.findIndex(item=>item.name===member.name)!==index).map(member=>member.name));
+    const choices=Object.fromEntries(members.map(member=>[member.id,member.name+
+      (member.self?' (ты)':duplicateNames.has(member.name)?' · '+member.id.slice(-4):'')]));
+    if (assigned.id && !Object.hasOwn(choices,assigned.id)) choices[assigned.id]=assigned.name+' · ранее назначен';
+    const value=select.value;
+    select.innerHTML=options(choices,value,'Без исполнителя');
+    status.hidden=true;
+    const me=members.find(member=>member.self);
+    if (me) {
+      self.hidden=false;
+      self.addEventListener('click',()=>{
+        select.value=me.id;
+        select.dispatchEvent(new Event('change',{bubbles:true}));
+      });
+    }
+  } catch {
+    status.textContent='Не удалось загрузить участников. Попробуй открыть задачу заново.';
+  }
 }
 
 function openTaskDialog(task,project,stage) {
   task=resolvedRecord('tasks',task);
   const isEdit=Boolean(task.id);
   const type=taskTypeOf(task);
-  const accessibleTitle=isEdit ? 'Задача '+taskKey(task) : 'Новая задача';
   dialog.innerHTML=`<form id="edit-form" class="task-modal" data-kind="task" data-id="${esc(task.id || '')}">
     <header class="task-modal-header">
       <div class="task-modal-context">
-        <span class="board-type" data-type="${type}" role="img" aria-label="${taskTypes[type]}">${typeMarks[type]}</span>
-        <h2 id="dialog-title">${accessibleTitle}</h2><span class="task-modal-divider" aria-hidden="true">/</span><span class="task-modal-project">${esc(projectTitle(project))}</span>
+        <h2 id="dialog-title">${isEdit?'Задача':'Новая задача'}</h2>
+        <p class="task-modal-project">${esc(projectTitle(project))}</p>
       </div>
       <button type="button" class="task-modal-close" data-action="close" aria-label="Закрыть задачу">×</button>
     </header>
     <div class="task-modal-body">
-      <div class="task-modal-main">
-        <label class="task-modal-title"><span class="sr-only">Название</span><textarea rows="1" name="title" maxlength="180" required placeholder="Название задачи">${esc(task.title)}</textarea></label>
-        <label class="task-modal-description">Описание<textarea name="description" rows="8" maxlength="1000" placeholder="Что нужно сделать?">${esc(task.description)}</textarea></label>
-        ${task.id ? recordLinksPanel('tasks',task.id) : ''}
+      <label class="task-modal-title">Название<textarea rows="1" name="title" maxlength="180" required placeholder="Например, проверить форму заявки">${esc(task.title)}</textarea></label>
+      <div class="task-modal-primary">
+        ${assigneeField(task)}
+        ${field('Статус','stage',task.stage || stage || openColumn().id,{choices:columnChoices()})}
+        ${field('Срок','due',task.due || '',{type:'date'})}
       </div>
-      <aside class="task-modal-details" aria-label="Детали задачи">
-        <div class="task-modal-status">${field('Статус','stage',task.stage || stage || openColumn().id,{choices:columnChoices()})}</div>
-        <h3>Детали</h3>
+      <label class="task-modal-description">Описание<textarea name="description" rows="4" maxlength="1000" placeholder="Опиши, что нужно сделать">${esc(task.description)}</textarea></label>
+      <details class="task-modal-extra">
+        <summary>Дополнительные поля</summary>
         <div class="task-modal-fields">
-          ${field('Исполнитель','owner',task.owner || '')}
-          ${field('Срок','due',task.due || '',{type:'date'})}
+          ${field('Проект','project',project,{choices:projectOptions(),placeholder:'Общее по студии'})}
           ${field('Приоритет','priority',taskPriorityOf(task),{choices:taskPriorities})}
           ${field('Тип','type',type,{choices:taskTypes})}
-          ${field('Проект','project',project,{choices:projectOptions(),placeholder:'Общее по студии'})}
-          ${field('Метки через запятую','tags',tagsFor(task).join(', '))}
+          ${field('Метки через запятую','tags',tagsFor(task).join(', '),{wide:true})}
         </div>
-      </aside>
+      </details>
+      ${task.id ? recordLinksPanel('tasks',task.id) : ''}
     </div>
     <p class="dialog-error task-modal-error" role="alert" hidden></p>
     <footer class="task-modal-footer">
@@ -211,8 +268,10 @@ function openTaskDialog(task,project,stage) {
   </form>`;
   const opener=document.activeElement;
   dialog.showModal();
-  if (isEdit) lockLinkedFields(dialog.querySelector('form'),'tasks',task.id);
-  lockStudioForm(dialog.querySelector('form'));
+  const form=dialog.querySelector('form');
+  if (isEdit) lockLinkedFields(form,'tasks',task.id);
+  lockStudioForm(form);
+  void bindAssigneeField(form);
   if (opener?.matches('[data-action="task"]')) {
     dialog.addEventListener('close',()=>{
       if (dialog.open) return;
@@ -374,7 +433,7 @@ document.addEventListener('pointerup',async event=>{
   }
 });
 
-export { assignTaskNumbers, defaultColumns, doneColumn, openColumnDialog, openTaskDialog, recentTasks, saveColumn, setTaskStage, suppressTaskClickUntil, taskResults, taskScope, taskTypes, typeMarks };
+export { assignTaskNumbers, defaultColumns, doneColumn, openColumnDialog, openTaskDialog, recentTasks, saveColumn, setTaskStage, suppressTaskClickUntil, taskResults, taskScope };
 
 export default {
   id:'tasks', title:'Задачи', icon:'☑', render:tasksPage,
@@ -403,7 +462,7 @@ export default {
   submit:saveTaskView,
   projectSections:{tasks:{title:'Задачи',render:(project,context)=>taskBoard(project.id,context),create:{label:'＋ Задача',action:'task'}}},
   search:()=>data.tasks.map(task=>resolvedRecord('tasks',task)).map(task=>({
-    kind:'task',id:task.id,label:taskKey(task)+' · '+task.title,detail:'Задача',
-    context:[task.description,task.owner,projectTitle(task.project),...tagsFor(task)].join(' '),
+    kind:'task',id:task.id,label:task.title,detail:'Задача',
+    context:[taskKey(task),task.description,task.owner,projectTitle(task.project),...tagsFor(task)].join(' '),
   })),
 };

@@ -50,6 +50,27 @@ async function studioAccessResponse(db,access,email) {
   return json(result);
 }
 
+async function studioTaskAssignees(db,access,email,userId) {
+  const {results}=await db.prepare(`WITH team(email,role) AS (
+    SELECT ?, 'creator' UNION ALL
+    SELECT email,role FROM studio_members WHERE studio_id=? AND email<>?
+  )
+  SELECT team.email,team.role,COALESCE(NULLIF(TRIM(json_extract(p.payload,'$.name')),''),
+    NULLIF(TRIM(a.display_name),''),'') AS name
+  FROM team LEFT JOIN studio_auth_accounts a ON a.email=team.email
+  LEFT JOIN personal_profiles p ON p.user_id=COALESCE(a.user_id,CASE WHEN team.email=? THEN ? END)
+  WHERE team.email<>''`)
+    .bind(access.creator,access.id,access.creator,email,userId).all();
+  const encoder=new TextEncoder();
+  return Promise.all(results.map(async member=>{
+    const key=encoder.encode(access.id+'\0'+member.email);
+    const id=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',key)).slice(0,16),
+      byte=>byte.toString(16).padStart(2,'0')).join('');
+    const roleLabel={creator:'Создатель',admin:'Администратор',member:'Участник',viewer:'Наблюдатель'}[member.role];
+    return {id,name:member.name || roleLabel,self:member.email===email};
+  }));
+}
+
 // Recheck the actor and the same studio at the point of mutation.
 const studioWriteAllowed=`EXISTS (SELECT 1 FROM studios s WHERE s.id = ? AND s.archived = 0 AND
   (COALESCE(s.creator_email, ?) = ? OR EXISTS (SELECT 1 FROM studio_members m WHERE m.studio_id = s.id AND m.email = ? AND m.role = ?)))`;
@@ -128,5 +149,5 @@ function memberChangedStructure(before,after) {
     !workFields.has(key) && JSON.stringify(before[key])!==JSON.stringify(after[key]));
 }
 export { changeStudioAccess, createStudio, getStudioAccess, initialStudioId, listStudios,
-  memberChangedStructure, normalizeStudioEmail, studioAccessResponse, studioManagers,
+  memberChangedStructure, normalizeStudioEmail, studioAccessResponse, studioManagers, studioTaskAssignees,
   studioWriteAllowed, studioWriteParams, workspaceModulesAllowed };

@@ -197,6 +197,35 @@ const scenarios=[
     const result=await (await workspace('member','main','&since=0')).json();
     assert.deepEqual(result.data.projects,[project]);
   }],
+  ['Исполнители задачи доступны только внутри студии',async({call,access})=>{
+    assert.equal((await call('/api/profile','member',{profile:savedProfile,revision:0})).status,200);
+    const endpoint='/api/access?studio=main&view=task-assignees';
+    const {assignees}=await (await call(endpoint,'member')).json();
+    assert.equal(assignees.length,4);
+    const self=assignees.find(person=>person.self);
+    assert.deepEqual(self,{id:self.id,name:'Марина',self:true});
+    const {assignees:fromOwner}=await (await call(endpoint)).json();
+    assert.deepEqual(fromOwner.find(person=>person.id===self.id),{...self,self:false});
+    assert.equal((await call(endpoint,'stranger')).status,403);
+    assert.equal((await access({action:'modules',hiddenModules:['tasks']})).status,200);
+    assert.equal((await call(endpoint,'member')).status,403);
+  }],
+  ['Участник назначает задачу себе, сохранённый исполнитель переживает отзыв доступа',async({call,write,workspace,access})=>{
+    const endpoint='/api/access?studio=main&view=task-assignees';
+    const {assignees}=await (await call(endpoint,'member')).json();
+    const self=assignees.find(person=>person.self);
+    const assigned={...task,owner:self.name,assigneeId:self.id};
+    const data={...empty(),tasks:[assigned]};
+    assert.equal((await write({...data,tasks:[{...assigned,assigneeId:'unknown'}]},0,[],'member')).status,400);
+    assert.equal((await write(data,0,['tasks'],'member')).status,200);
+    assert.deepEqual((await (await workspace()).json()).data.tasks,[assigned]);
+    assert.equal((await access({action:'revoke',email:'member@example.test'})).status,200);
+    assert.equal((await write({...data,tasks:[{...assigned,title:'Обновить форму'}]},1,['tasks'])).status,200);
+    assert.equal((await write({...data,tasks:[assigned,{...assigned,id:'new-task'}]},2,['tasks'])).status,400);
+    const cleared={...assigned,owner:'',assigneeId:''};
+    assert.equal((await write({...data,tasks:[cleared]},2,['tasks'])).status,200);
+    assert.deepEqual((await (await workspace()).json()).data.tasks,[cleared]);
+  }],
   ['21. Безвозвратно удалить только выбранную студию из архива',async({db,call,write,access,workspace})=>{
     const id=randomUUID(), name='Тестовая студия';
     assert.equal((await call('/api/studios','owner',{id,name})).status,200);

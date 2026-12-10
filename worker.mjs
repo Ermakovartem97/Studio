@@ -1,6 +1,6 @@
 import { headers, json } from './studio-http.mjs';
 import { changeStudioAccess, createStudio, getStudioAccess, initialStudioId, listStudios,
-  memberChangedStructure, normalizeStudioEmail, studioAccessResponse, studioManagers,
+  memberChangedStructure, normalizeStudioEmail, studioAccessResponse, studioManagers, studioTaskAssignees,
   studioWriteAllowed, studioWriteParams, workspaceModulesAllowed } from './studio-server.mjs';
 import { validRelationData } from './ui/core/relation-data.js';
 import { changedWorkspaceModules } from './ui/core/workspace-scope.js';
@@ -91,6 +91,12 @@ export default {
       const studioId=url.searchParams.get('studio') ?? initialStudioId;
       const access=await getStudioAccess(db,studioId,email,initialCreator);
       if (url.pathname === '/api/access') {
+        if (request.method==='GET' && url.searchParams.get('view')==='task-assignees') {
+          if (!access.role || access.archived || access.hiddenModules.includes('tasks')) {
+            return json({message:'Список участников недоступен.'},403);
+          }
+          return json({assignees:await studioTaskAssignees(db,access,email,userId)});
+        }
         if (request.method==='GET') return await studioAccessResponse(db,access,email);
         if (!studioManagers.has(access.role)) return json({message:'Управлять доступом может создатель или администратор.'},403);
         const body=await request.text();
@@ -150,6 +156,16 @@ export default {
       if (unavailable.length) return moduleUnavailable(unavailable);
       if (scope===undefined && access.hiddenModules.length) {
         return json({code:'module_settings_changed',message:'Настройки модулей изменились. Скопируй черновик и обнови вкладку.'},409);
+      }
+      if (data.tasks.some(task=>task?.assigneeId)) {
+        const oldAssignees=new Map((previous.tasks ?? []).filter(Boolean).map(task=>[task.id,task.assigneeId]));
+        const assigned=data.tasks.filter(task=>task?.assigneeId && oldAssignees.get(task.id)!==task.assigneeId);
+        if (assigned.length) {
+          const eligible=new Set((await studioTaskAssignees(db,access,email,userId)).map(person=>person.id));
+          if (assigned.some(task=>!eligible.has(task.assigneeId))) {
+            return json({message:'Исполнитель больше не доступен. Открой задачу заново и выбери участника студии.'},400);
+          }
+        }
       }
       const payload = JSON.stringify(data);
       const allowed=studioWriteParams(access,email,initialCreator);

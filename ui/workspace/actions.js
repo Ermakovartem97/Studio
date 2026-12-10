@@ -1,7 +1,7 @@
 import { viewState } from './state.js';
 import { $, button, dialog, esc, main, options, uid } from '../core/ui.js';
 import { data, lookup, persist, report, saving, upsert } from '../core/store.js';
-import { defaultColumns, doneColumn, openColumnDialog, saveColumn, setTaskStage, suppressTaskClickUntil, taskResults, taskScope, taskTypes, typeMarks } from '../modules/tasks.js';
+import { defaultColumns, doneColumn, openColumnDialog, saveColumn, setTaskStage, suppressTaskClickUntil, taskResults, taskScope } from '../modules/tasks.js';
 import { applyTaskView } from '../modules/task-views.js';
 import { go, moduleAction, moduleSubmit, navigate, render, route } from '../core/navigation.js';
 import { enabledModules } from '../core/modules.js';
@@ -243,11 +243,6 @@ document.addEventListener('change',async event=>{
     services.innerHTML=options(serviceOptions(input.value),'','Без сервиса');
   } else if (input.form?.dataset.kind==='task' && input.name==='project') {
     $('.task-modal-project').textContent=projectTitle(input.value);
-  } else if (input.form?.dataset.kind==='task' && input.name==='type') {
-    const type=$('.task-modal-context .board-type');
-    type.dataset.type=input.value;
-    type.textContent=typeMarks[input.value];
-    type.setAttribute('aria-label',taskTypes[input.value]);
   }
 });
 
