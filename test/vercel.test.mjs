@@ -12,7 +12,8 @@ test('GitHub users can create isolated studios, accept invitations and customise
   const db=workerDatabase(client);
   const origin='https://studio.example.test';
   const env={STUDIO_URL:origin,TURSO_DATABASE_URL:'file:test.db',TURSO_AUTH_TOKEN:'test',
-    GITHUB_CLIENT_ID:'test',GITHUB_CLIENT_SECRET:'test',STUDIO_OWNER_GITHUB_ID:'1'};
+    GITHUB_CLIENT_ID:'test',GITHUB_CLIENT_SECRET:'test',STUDIO_OWNER_GITHUB_ID:'1',
+    RESEND_API_KEY:'test-email-key',YATAM_EMAIL_FROM:'Yatam <login@example.test>'};
   const users={
     owner:{id:1,email:'owner@example.test',name:'Name from GitHub'},
     guest:{id:2,email:'guest@example.test',login:'guest-login'},
@@ -20,10 +21,19 @@ test('GitHub users can create isolated studios, accept invitations and customise
     unverified:{id:4,email:'guest@example.test',verified:false},
     different:{id:5,email:'guest@example.test'},
     newcomer:{id:6,email:'newcomer@example.test',login:'newcomer'},
+    linked:{id:7,email:'mail@example.test',login:'linked-mail'},
   };
+  const mail=new Map();
   let repositoryCalls=0, repositoryVisibility='public';
   const sha='a'.repeat(40);
   const network=async (target,init)=>{
+    if (target==='https://api.resend.com/emails') {
+      assert.equal(init.headers.Authorization,'Bearer test-email-key');
+      const {to,text,from}=JSON.parse(init.body);
+      assert.equal(from,env.YATAM_EMAIL_FROM);
+      mail.set(to[0],text.match(/\b\d{8}\b/)[0]);
+      return Response.json({id:'message'});
+    }
     if (target.startsWith('https://api.github.com/repos/')) {
       repositoryCalls++;
       assert.equal(init.headers.Authorization,undefined);
@@ -135,6 +145,45 @@ test('GitHub users can create isolated studios, accept invitations and customise
   const {invitations:[revocable]}=await (await call('/api/invitations?studio=main',{cookie:owner})).json();
   assert.equal((await invite(owner,'revoke',{id:revocable.id})).status,200);
   assert.equal((await invite(guest,'inspect',{token:revokedLink.token})).status,404);
+
+  const emailAuth=(body,headers={Origin:origin})=>call('/api/auth/email',{body,method:'POST',headers});
+  assert.equal((await (await call('/api/auth/session')).json()).emailLogin,true);
+  assert.equal((await emailAuth({action:'send',email:'mail@example.test'},{})).status,403);
+  assert.equal((await emailAuth({action:'send',email:'bad addr@example.test'})).status,400);
+  const email='mail@example.test';
+  const sent=await emailAuth({action:'send',email:'MAIL@example.test'});
+  assert.equal(sent.status,200);
+  const {challenge}=await sent.json();
+  assert.match(challenge,/^[A-Za-z0-9_-]{43}$/);
+  assert.equal((await emailAuth({action:'send',email})).status,429);
+  const code=mail.get(email);
+  const wrong=(code.startsWith('0')?'1':'0')+code.slice(1);
+  assert.equal((await emailAuth({action:'verify',challenge,code:wrong})).status,400);
+  const verified=await Promise.all([emailAuth({action:'verify',challenge,code}),emailAuth({action:'verify',challenge,code})]);
+  assert.deepEqual(verified.map(response=>response.status).sort(),[200,400]);
+  const emailSession=session(verified.find(response=>response.ok));
+  assert.ok(emailSession);
+  assert.deepEqual((await (await call('/api/studios',{cookie:emailSession})).json()).studios,[]);
+  const emailInvite=await (await invite(owner,'create',{studio:'main',role:'member'})).json();
+  assert.equal((await invite(emailSession,'accept',{token:emailInvite.token})).status,200);
+  assert.equal((await (await call('/api/access?studio=main',{cookie:emailSession})).json()).role,'member');
+  assert.equal((await call('/api/profile',{cookie:emailSession,body:{revision:0,profile:saved}})).status,200);
+  const linkedSession=session(await login('linked'));
+  assert.ok(linkedSession);
+  const linkedProfile=await (await call('/api/profile',{cookie:linkedSession})).json();
+  assert.deepEqual(linkedProfile.profile,saved);
+  assert.equal(linkedProfile.github.id,'7');
+
+  const ownerMail=await (await emailAuth({action:'send',email:'owner@example.test'})).json();
+  const ownerEmailSession=session(await emailAuth({action:'verify',challenge:ownerMail.challenge,code:mail.get('owner@example.test')}));
+  assert.equal((await (await call('/api/access?studio=main',{cookie:ownerEmailSession})).json()).role,'creator');
+  const locked=await (await emailAuth({action:'send',email:'locked@example.test'})).json();
+  const validLockedCode=mail.get('locked@example.test');
+  const invalidLockedCode=(validLockedCode.startsWith('0')?'1':'0')+validLockedCode.slice(1);
+  for (let attempt=0;attempt<5;attempt++) {
+    assert.equal((await emailAuth({action:'verify',challenge:locked.challenge,code:invalidLockedCode})).status,400);
+  }
+  assert.equal((await emailAuth({action:'verify',challenge:locked.challenge,code:validLockedCode})).status,400);
 
   const github='/api/project-github?studio=main&project=p';
   const validate=(cookie,repository)=>call(github,{cookie,method:'POST',body:{repository},headers:{Origin:origin}});

@@ -717,6 +717,10 @@ dialog:has(.command-panel) { margin-top: min(15vh,110px); max-width: min(94vw,57
 .hosted-login-card { display:grid; justify-items:start; gap:12px; padding:24px }
 .hosted-login-card h1,.hosted-login-card .sub { margin:0 }
 .hosted-login-card a { align-self:start; text-decoration:none }
+.hosted-email-form { display:grid; gap:9px; width:100%; padding-bottom:12px; border-bottom:1px solid var(--line) }
+.hosted-email-form .actions { justify-content:flex-start }
+.hosted-email-feedback { margin:0 }
+.hosted-email-form [hidden] { display:none }
 .studio-welcome { width: min(100%,800px); margin: clamp(12px,4vw,48px) auto }
 .studio-welcome-grid { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:14px }
 .studio-welcome-grid .card,.studio-welcome-owned { padding:18px }
@@ -724,6 +728,9 @@ dialog:has(.command-panel) { margin-top: min(15vh,110px); max-width: min(94vw,57
 .studio-welcome-grid .sub { margin:0 0 14px }
 .studio-welcome-owned { margin-top:14px }
 .studio-welcome-list { display:grid; gap:4px }
+.studio-join { display:grid; justify-items:start; gap:8px; margin-top:12px; padding-top:12px; border-top:1px solid var(--line) }
+.studio-join label { width:100% }
+.studio-join [data-join-error] { margin:0 }
 .studio-welcome-list .studio-switch-item { min-height:36px }
 .profile-github-name { display:flex; justify-content:flex-end; padding: 0 18px 8px }
 @media (max-width:640px) { .studio-welcome-grid { grid-template-columns:1fr } }

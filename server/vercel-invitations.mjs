@@ -40,7 +40,7 @@ async function listInvitations(url,db,session) {
   }
   const {results}=await db.prepare(`SELECT ${publicFields} FROM ${joinStudios} WHERE i.github_id=?
     AND ${available} AND NOT ${alreadyMember} ORDER BY i.expires_at DESC LIMIT 50`)
-    .bind(session.user_id,Date.now(),session.email,session.email).all();
+    .bind(session.github_id,Date.now(),session.email,session.email).all();
   return json({invitations:results});
 }
 
@@ -58,7 +58,7 @@ async function createInvitation(input,db,session,network) {
     try { recipient=await githubRecipient(login,network); }
     catch { return failure('GitHub временно не отвечает. Повтори попытку позже.',503); }
     if (!recipient) return failure('Не нашёл пользователя GitHub с таким ником.',404);
-    if (recipient.id===session.user_id) return failure('У тебя уже есть доступ к этой студии.',409);
+    if (recipient.id===session.github_id) return failure('У тебя уже есть доступ к этой студии.',409);
   }
   const token=recipient?null:randomBytes(32).toString('base64url');
   const now=Date.now(), expiresAt=now+7*24*60*60*1000;
@@ -77,7 +77,7 @@ async function useInvitation(input,db,session) {
   const byLink=typeof input.token==='string' && tokenFormat.test(input.token);
   if (!byLink && (input.action!=='accept' || typeof input.id!=='string' || !uuid.test(input.id))) return expired();
   const selector=byLink?'i.token_hash=?':'i.id=? AND i.github_id=?';
-  const args=byLink?[hash(input.token)]:[input.id,session.user_id];
+  const args=byLink?[hash(input.token)]:[input.id,session.github_id];
   const now=Date.now();
   if (input.action==='inspect') {
     const row=await db.prepare(`SELECT ${publicFields} FROM ${joinStudios} WHERE ${selector} AND ${available}`)

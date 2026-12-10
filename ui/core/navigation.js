@@ -106,6 +106,7 @@ export function render() {
 
   if (data && !profileActive) for (const item of enabled) item.afterRender?.(main,current);
   main.querySelectorAll('form').forEach(lockStudioForm);
+  if (current.page==='start' && current.id==='join') $('#studio-invite-link')?.focus();
   const serviceMap=$('.service-map');
   if (serviceMap) serviceMap.scrollLeft=mapScroll;
   const nextResults=$('#task-results');

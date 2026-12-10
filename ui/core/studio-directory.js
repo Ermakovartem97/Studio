@@ -28,7 +28,13 @@ function studioUrl(id,hash='') {
 }
 
 export const selectedStudioLink = () => studioUrl(selectedStudioId).href;
-export const openStudioDirectory = () => location.assign(studioUrl('','start'));
+export function openStudioDirectory(section='') {
+  const hash=section==='join'?'start/join':'start';
+  document.querySelector('#studio-switcher').open=false;
+  const target=studioUrl('',hash);
+  if (target.href===location.href) $('#studio-invite-link')?.focus();
+  else location.assign(target);
+}
 
 function canLeaveStudio() {
   const draft=$('#idea-save:not(:disabled)') || $('.profile-message')?.textContent==='Есть несохранённые изменения';
@@ -42,9 +48,9 @@ export async function loadStudioDirectory() {
     ({studios}=await requestDirectory());
     let remembered;
     try { remembered=localStorage.getItem(lastStudioKey); } catch { /* Optional preference. */ }
-    if (location.hash.startsWith('#invite/') || location.hash==='#start' || document.documentElement.dataset.hosting==='vercel' &&
+    if (location.hash.startsWith('#invite/') || ['#start','#start/join'].includes(location.hash) || document.documentElement.dataset.hosting==='vercel' &&
       !requested && !location.hash && !studios.some(studio=>studio.id===remembered && !studio.archived)) {
-      history.replaceState(null,'',studioUrl('',location.hash.startsWith('#invite/')?location.hash:'start'));
+      history.replaceState(null,'',studioUrl('',location.hash || 'start'));
       return;
     }
     selectedStudioId=requested ?? studios.find(studio=>studio.id===remembered && !studio.archived)?.id
@@ -74,6 +80,7 @@ export function studioStartScreen() {
   const owned=studios.filter(studio=>studio.role==='creator' && !studio.archived);
   const archived=studios.filter(studio=>studio.role==='creator' && studio.archived);
   const inbox=inviteInbox();
+  const hosted=document.documentElement.dataset.hosting==='vercel';
   return `<section class="studio-welcome">
     <header class="page-head"><div><h1>Твои студии</h1><p class="sub">Создай пространство для своей команды или открой студию по приглашению.</p></div></header>
     <div class="studio-welcome-grid">
@@ -81,8 +88,10 @@ export function studioStartScreen() {
         ${button('Создать студию','','data-studio-create','primary')}</article>
       <article class="card"><h2>Подключиться к студии</h2>
         ${invited.length || inbox ? `<div class="studio-welcome-list" aria-label="По приглашению">${inbox}${studioOptions(invited)}</div>` :
-          `<p class="sub">${document.documentElement.dataset.hosting==='vercel'?'Попроси приглашение по нику GitHub или открой ссылку от создателя.':'Попроси создателя добавить подтверждённый email твоего аккаунта.'}</p>
+          `<p class="sub">Приглашения появятся здесь. Попроси создателя дать доступ на твой email${hosted?' или прислать ссылку':''}.</p>
           ${button('Проверить приглашения','','data-studio-check','quiet')}`}
+        ${hosted?`<form id="studio-join" class="studio-join"><label>Ссылка-приглашение<input id="studio-invite-link" name="invitation" type="text" inputmode="url" autocomplete="off" spellcheck="false" maxlength="512" required placeholder="Вставь ссылку от создателя"></label>
+          <button type="submit" class="button">Открыть приглашение</button><p class="meta" data-join-error role="status" hidden></p></form>`:''}
         <p class="meta" data-invite-feedback role="status" hidden></p>
       </article>
     </div>
@@ -121,8 +130,9 @@ export function bindStudioDirectory() {
     picker.querySelector('summary').focus();
   });
   document.addEventListener('click',event=>{
-    if (event.target.closest('[data-studio-directory]')) {
-      if (canLeaveStudio()) openStudioDirectory();
+    const directory=event.target.closest('[data-studio-directory]');
+    if (directory) {
+      if (canLeaveStudio()) openStudioDirectory(directory.dataset.studioDirectory);
       return;
     }
     if (event.target.closest('[data-studio-check]')) { location.reload(); return; }
@@ -141,6 +151,21 @@ export function bindStudioDirectory() {
       <p class="dialog-error" role="alert" hidden></p><div class="dialog-actions"><div></div><div class="actions">${button('Отмена','close')}<button class="button primary" type="submit">Создать студию</button></div></div></form>`;
     dialog.showModal();
     dialog.querySelector('[name="name"]').focus();
+  });
+  document.addEventListener('submit',event=>{
+    const form=event.target;
+    if (form.id!=='studio-join') return;
+    event.preventDefault();
+    const value=form.elements.invitation.value.trim();
+    let token;
+    try { token=new URL(value,location.origin).hash.match(/^#invite\/([A-Za-z0-9_-]{43})$/)?.[1]; }
+    catch { /* Invalid URL. */ }
+    if (token) location.assign(studioUrl('','invite/'+token));
+    else {
+      const error=form.querySelector('[data-join-error]');
+      error.hidden=false;
+      error.textContent='Вставь полную пригласительную ссылку.';
+    }
   });
   dialog.addEventListener('submit',async event=>{
     const form=event.target;

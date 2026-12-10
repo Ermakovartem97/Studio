@@ -1,6 +1,7 @@
 import worker from '../dist/server/index.js';
 import { getDatabase } from './vercel-db.mjs';
-import { activeSession, authRoute, sessionGitHubProfile } from './vercel-auth.mjs';
+import { activeSession, authRoute, issueSession, sessionGitHubProfile } from './vercel-auth.mjs';
+import { emailAuthRoute, emailLoginEnabled } from './vercel-email-auth.mjs';
 import { invitationRoute } from './vercel-invitations.mjs';
 import { projectGitHubRoute } from './project-github.mjs';
 
@@ -17,12 +18,13 @@ export function createVercelHandler({env=process.env,database=getDatabase,networ
     try {
       if (sessionInfo && !ready) return json({provider:'github',ready:false});
       if (!ready) return json({message:'Развёртывание студии ещё настраивается.'},503);
+      if (url.pathname==='/api/auth/email') return await emailAuthRoute(request,origin,env,database,network,issueSession);
       const auth=await authRoute(request,url,origin,env,database,network);
       if (auth) return auth;
       const db=await database(env);
       const session=await activeSession(db,request);
-      if (sessionInfo) return json({provider:'github',ready:true,authenticated:Boolean(session)});
-      if (!session) return json({message:'Войди через GitHub.',code:'sign_in_required'},401);
+      if (sessionInfo) return json({provider:'github',ready:true,emailLogin:emailLoginEnabled(env),authenticated:Boolean(session)});
+      if (!session) return json({message:'Войди в Yatam.',code:'sign_in_required'},401);
       if (url.pathname==='/api/invitations') return await invitationRoute(request,url,db,session,network);
       if (url.pathname==='/api/project-github') return await projectGitHubRoute(request,url,db,session.email,network);
       const headers=new Headers(request.headers);

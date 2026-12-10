@@ -40,7 +40,7 @@ export async function loadStudioAccess() {
 }
 
 export function lockStudioForm(form) {
-  if (canWork() || !form || form.id==='personal-profile') return;
+  if (canWork() || !form || ['personal-profile','studio-join'].includes(form.id)) return;
   for (const control of form.querySelectorAll('input,textarea,select,button[type="submit"]')) {
     if (control.closest('#profile-team')) continue;
     if (control.matches('textarea,input:not([type=checkbox],[type=radio],[type=file],[type=color])')) control.readOnly=true;
@@ -58,7 +58,7 @@ export function teamPanel() {
   </div></section><section class="studio-team-section">
     <div class="studio-team-heading"><h2>Участники студии</h2>${button('Скопировать ссылку','','data-team-action="copy"')}</div>
     <p class="meta">${document.documentElement.dataset.hosting==='vercel'
-      ? 'Выдай роль на основной подтверждённый email аккаунта GitHub. После входа эта студия появится в списке «По приглашению».'
+      ? 'Выдай роль на email, с которым человек войдёт в Yatam. При входе через GitHub используется основной подтверждённый адрес.'
       : 'Выдай роль по email аккаунта. После входа эта студия появится в списке «По приглашению». Для текущего хостинга добавь тот же адрес в закрытый список доступа к сайту.'}</p>
     <div class="studio-team-add">
       <label>Email<input type="email" data-team-email maxlength="254" placeholder="name@example.com"></label>
