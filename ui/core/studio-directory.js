@@ -28,6 +28,7 @@ function studioUrl(id,hash='') {
 }
 
 export const selectedStudioLink = () => studioUrl(selectedStudioId).href;
+export const openStudioDirectory = () => location.assign(studioUrl('','start'));
 
 function canLeaveStudio() {
   const draft=$('#idea-save:not(:disabled)') || $('.profile-message')?.textContent==='Есть несохранённые изменения';
@@ -47,7 +48,7 @@ export async function loadStudioDirectory() {
       return;
     }
     selectedStudioId=requested ?? studios.find(studio=>studio.id===remembered && !studio.archived)?.id
-      ?? studios.find(studio=>!studio.archived)?.id ?? studios[0]?.id ?? '';
+      ?? studios.find(studio=>!studio.archived)?.id ?? '';
     if (currentStudio()) {
       try { localStorage.setItem(lastStudioKey,selectedStudioId); } catch { /* The URL retains the selection. */ }
       if (!requested) history.replaceState(null,'',studioUrl(selectedStudioId,location.hash));
@@ -70,7 +71,8 @@ function studioOptions(entries) {
 export function studioStartScreen() {
   if (directoryError) return `<section class="page-head"><div><h1>Твои студии</h1><p class="sub">${esc(directoryError)}</p></div></section>`;
   const invited=studios.filter(studio=>studio.role!=='creator' && !studio.archived);
-  const owned=studios.filter(studio=>studio.role==='creator');
+  const owned=studios.filter(studio=>studio.role==='creator' && !studio.archived);
+  const archived=studios.filter(studio=>studio.role==='creator' && studio.archived);
   const inbox=inviteInbox();
   return `<section class="studio-welcome">
     <header class="page-head"><div><h1>Твои студии</h1><p class="sub">Создай пространство для своей команды или открой студию по приглашению.</p></div></header>
@@ -85,6 +87,7 @@ export function studioStartScreen() {
       </article>
     </div>
     ${owned.length?`<section class="card studio-welcome-owned"><h2>Мои студии</h2><div class="studio-welcome-list">${studioOptions(owned)}</div></section>`:''}
+    ${archived.length?`<section class="card studio-welcome-owned"><h2>Удалённые студии</h2><div class="studio-welcome-list">${studioOptions(archived)}</div></section>`:''}
   </section>`;
 }
 
@@ -119,7 +122,7 @@ export function bindStudioDirectory() {
   });
   document.addEventListener('click',event=>{
     if (event.target.closest('[data-studio-directory]')) {
-      if (canLeaveStudio()) location.assign(studioUrl('','start'));
+      if (canLeaveStudio()) openStudioDirectory();
       return;
     }
     if (event.target.closest('[data-studio-check]')) { location.reload(); return; }

@@ -1,5 +1,5 @@
 import { button, esc, options } from './ui.js';
-import { roleNames, selectedStudioLink, studioEndpoint, updateDirectoryStudio } from './studio-directory.js';
+import { openStudioDirectory, roleNames, selectedStudioLink, studioEndpoint, updateDirectoryStudio } from './studio-directory.js';
 import { teamInvitationsPanel } from './invitations.js';
 
 export { roleNames };
@@ -49,7 +49,9 @@ export function lockStudioForm(form) {
 }
 
 export function teamPanel() {
-  if (studioAccess.archived) return `<section class="studio-team-section"><h2>Студия удалена</h2><p class="meta">Восстанови студию, чтобы снова открыть рабочие данные и вернуть доступ участникам.</p>${button('Восстановить студию','', 'data-team-action="restore"','primary')}<p class="studio-team-message" role="status" hidden></p></section>`;
+  if (studioAccess.archived) return `<section class="studio-team-section"><h2>Студия удалена</h2><p class="meta">Восстанови студию, чтобы снова открыть рабочие данные и вернуть доступ участникам.</p>
+    <div class="actions">${button('Все студии','','data-studio-directory','quiet')}${button('Восстановить студию','','data-team-action="restore"','primary')}</div>
+    <p class="studio-team-message" role="status" hidden></p></section>`;
   return `<section class="studio-team-section"><h2>Название студии</h2><div class="studio-team-name">
     <label><span class="sr-only">Название студии</span><input type="text" data-team-name maxlength="80" value="${esc(studioAccess.name)}"></label>
     ${button('Переименовать','','data-team-action="rename"')}
@@ -89,7 +91,8 @@ export function bindStudioTeam(main,render) {
     for (const field of panel.querySelectorAll('input,select,button')) field.disabled=true;
     try {
       await requestAccess(change);
-      if (change.action==='archive' || change.action==='restore') { location.reload(); return; }
+      if (change.action==='archive') { openStudioDirectory(); return; }
+      if (change.action==='restore') { location.reload(); return; }
       panel.innerHTML=teamPanel();
       if (change.action==='rename') render();
       const current=document.querySelector('#profile-team');

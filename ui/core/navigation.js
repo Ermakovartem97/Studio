@@ -93,7 +93,8 @@ export function render() {
     : !selectedStudioId || current.page==='start' ? studioStartScreen()
     : !studioAccess.role ? heading('Доступ к студии закрыт',studioAccess.error || 'Попроси создателя добавить email твоего аккаунта.',
       button('Все студии','','data-studio-directory','quiet'))
-    : studioAccess.archived && studioAccess.role!=='creator' ? heading('Студия удалена','Восстановить её может создатель.')
+    : studioAccess.archived && studioAccess.role!=='creator' ? heading('Студия удалена','Восстановить её может создатель.',
+      button('Все студии','','data-studio-directory','quiet'))
     : !data ? heading('Пространство недоступно','Не удалось загрузить данные студии.')
     : current.page==='module-settings' ? canManageStudio() && linksModule?.records
       ? moduleLinksPage(linksModule) : heading('Настройки модуля','Управление связями доступно создателю и администратору.')
