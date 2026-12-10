@@ -25,7 +25,7 @@ export async function showHostedEntry() {
   const target='/api/auth/login'+(studio?'?studio='+encodeURIComponent(studio):'');
   main.innerHTML=`<section class="card hosted-login-card">
     <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
-    <h1>Студия</h1><p class="sub">${esc(message)}</p>
+    <h1>Yatam</h1><p class="sub">${esc(message)}</p>
     ${access.ready && !access.unavailable?`<a class="button primary" href="${esc(target)}">Войти через GitHub</a>`:''}</section>`;
   return true;
 }
