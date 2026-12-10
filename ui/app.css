@@ -552,6 +552,8 @@ td:last-child,th:last-child,.forecast-table td:not(:first-child),.forecast-table
 .studio-role-guide { margin-top: 8px; color: var(--subtle); font-size: .82rem }
 .studio-role-guide summary { cursor: pointer }
 .studio-role-guide [data-team-action=archive] { margin-top: 8px }
+.studio-purge label { max-width: 360px }
+.studio-purge [data-team-action=purge] { margin-top: 8px }
 .studio-role-guide dl { margin: 6px 0 0 }
 .studio-role-guide dl > div { display: grid; grid-template-columns: minmax(85px,115px) minmax(0,1fr); gap: 6px; padding: 3px 0 }
 .studio-role-guide dd { margin: 0; color: var(--muted) }

@@ -33,17 +33,17 @@ async function setup(t) {
   for (const role of ['admin','member','viewer']) {
     await db.prepare("INSERT INTO studio_members (studio_id,email,role) VALUES ('main',?,?)").bind(role+'@example.test',role).run();
   }
-  const call=(path,who='owner',body,method=body?'PUT':'GET')=>handle(new Request(origin+path,{
+  const call=(path,who='owner',body,method=body?'PUT':'GET',headers={})=>handle(new Request(origin+path,{
     method,
     headers:{Origin:origin,...(identities[who]?{Cookie:identities[who]}:{}),
-      ...(body?{'Content-Type':'application/json'}:{})},
+      ...(body?{'Content-Type':'application/json'}:{}),...headers},
     body:body?JSON.stringify(body):undefined,
   }));
   const workspace=(who='owner',studio='main',suffix='')=>call('/api/workspace?studio='+studio+suffix,who);
   const write=(data,revision=0,scope=['projects'],who='owner',studio='main')=>
     call('/api/workspace?studio='+studio,who,{data,revision,scope});
   const access=(body,who='owner',studio='main')=>call('/api/access?studio='+studio,who,body);
-  return {call,workspace,write,access};
+  return {db,call,workspace,write,access};
 }
 
 const scenarios=[
@@ -196,6 +196,52 @@ const scenarios=[
     assert.deepEqual(await (await workspace('member','main','&since=1')).json(),{revision:1,unchanged:true});
     const result=await (await workspace('member','main','&since=0')).json();
     assert.deepEqual(result.data.projects,[project]);
+  }],
+  ['21. Безвозвратно удалить только выбранную студию из архива',async({db,call,write,access,workspace})=>{
+    const id=randomUUID(), name='Тестовая студия';
+    assert.equal((await call('/api/studios','owner',{id,name})).status,200);
+    assert.equal((await write({...empty(),projects:[project]},0,['projects'],'owner',id)).status,200);
+    assert.equal((await write({...empty(),projects:[{...project,name:'Другой сайт'}]})).status,200);
+    assert.equal((await access({action:'grant',email:'admin@example.test',role:'admin'},'owner',id)).status,200);
+    const invite=await call('/api/invitations','owner',{action:'create',studio:id,role:'viewer'},'POST');
+    assert.equal(invite.status,201);
+    const {token}=await invite.json();
+    await db.prepare('INSERT INTO studio_guest_device_links VALUES (?,?,?,?)')
+      .bind('device-target','source-target',id,Date.now()+60_000).run();
+    await db.prepare('INSERT INTO studio_guest_device_links VALUES (?,?,?,?)')
+      .bind('device-keep','source-keep','main',Date.now()+60_000).run();
+    assert.equal((await call('/api/profile','owner',{profile:savedProfile,revision:0})).status,200);
+    const purge={action:'purge',confirmName:name};
+    assert.equal((await access(purge,'owner',id)).status,409);
+    assert.equal((await access({action:'archive'},'owner',id)).status,200);
+    assert.equal((await access(purge,'admin',id)).status,403);
+    assert.equal((await access({...purge,confirmName:'Другое название'},'owner',id)).status,400);
+    assert.equal((await call('/api/access?studio='+id,'owner',purge,'PUT',{Origin:'https://other.example.test'})).status,403);
+    assert.equal((await access(purge,'owner',id)).status,200);
+    assert.equal((await access({action:'restore'},'owner',id)).status,403);
+    assert.equal((await workspace('owner',id)).status,403);
+    const {studios}=await (await call('/api/studios')).json();
+    assert.ok(!studios.some(studio=>studio.id===id));
+    for (const table of ['studio_members','studio_invitations','studio_workspaces','studio_guest_device_links']) {
+      const {count}=await db.prepare(`SELECT count(*) AS count FROM ${table} WHERE studio_id=?`).bind(id).first();
+      assert.equal(count,0,table);
+    }
+    assert.equal((await call('/api/invitations','anonymous',{action:'guest-inspect',token},'POST')).status,404);
+    assert.equal((await call('/api/studios','owner',{id,name})).status,409);
+    assert.equal((await (await workspace()).json()).data.projects[0].name,'Другой сайт');
+    assert.ok(await db.prepare("SELECT token_hash FROM studio_guest_device_links WHERE token_hash='device-keep'").first());
+    assert.deepEqual((await (await call('/api/profile','owner')).json()).profile,savedProfile);
+  }],
+  ['22. Удалить исходную студию вместе с данными старой схемы',async({db,access})=>{
+    await db.prepare('INSERT INTO workspace VALUES (1,1,?)').bind('{}').run();
+    await db.prepare('INSERT INTO studio_access (email,role) VALUES (?,?)').bind('archive@example.test','member').run();
+    const {name}=await (await access()).json();
+    assert.equal((await access({action:'archive'})).status,200);
+    assert.equal((await access({action:'purge',confirmName:name})).status,200);
+    for (const table of ['workspace','studio_access','studio_settings']) {
+      const {count}=await db.prepare(`SELECT count(*) AS count FROM ${table}`).first();
+      assert.equal(count,0,table);
+    }
   }],
 ];
 

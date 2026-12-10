@@ -97,6 +97,9 @@ export default {
         if (body.length>8192) return json({message:'Слишком длинный запрос.'},413);
         let change;
         try { change=JSON.parse(body); } catch { return json({message:'Неверный формат данных.'},400); }
+        if (change?.action==='purge' && request.headers.get('Origin')!==url.origin) {
+          return json({message:'Запрос с другого сайта.'},403);
+        }
         const rejected=await changeStudioAccess(db,access,email,change,initialCreator);
         return rejected ?? await studioAccessResponse(db,await getStudioAccess(db,studioId,email,initialCreator),email);
       }

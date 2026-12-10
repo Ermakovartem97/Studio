@@ -21,7 +21,8 @@ async function createStudio(db,email,value) {
   const id=typeof value?.id==='string' ? value.id : '';
   const name=studioName(value?.name);
   if (!studioUuid.test(id) || !name || name.length>80) return json({message:'Укажи название студии до 80 символов.'},400);
-  await db.prepare('INSERT OR IGNORE INTO studios (id, name, creator_email) VALUES (?, ?, ?)').bind(id,name,email).run();
+  await db.prepare(`INSERT OR IGNORE INTO studios (id, name, creator_email) SELECT ?, ?, ?
+    WHERE NOT EXISTS (SELECT 1 FROM studio_deleted_ids WHERE id=?)`).bind(id,name,email,id).run();
   const registered=await db.prepare('SELECT id, name FROM studios WHERE id = ? AND creator_email = ?').bind(id,email).first();
   return registered ? json({studio:registered}) : json({message:'Не удалось создать студию. Открой форму заново.'},409);
 }
@@ -61,6 +62,15 @@ const workspaceModulesAllowed=`NOT EXISTS (
 async function changeStudioAccess(db,access,email,change,initialCreator) {
   if (!studioManagers.has(access.role)) return json({message:'Управлять доступом может создатель или администратор.'},403);
   const {action}=change ?? {};
+  if (action==='purge') {
+    if (access.role!=='creator') return json({message:'Безвозвратно удалить студию может только её создатель.'},403);
+    if (!access.archived) return json({message:'Сначала перенеси студию в архив.'},409);
+    if (change.confirmName!==access.name) return json({message:'Введи точное название студии.'},400);
+    const result=await db.prepare(`DELETE FROM studios
+      WHERE id=? AND archived=1 AND COALESCE(creator_email,?)=? AND name=?`)
+      .bind(access.id,initialCreator,email,change.confirmName).run();
+    return result.meta.changes?null:json({message:'Студия изменилась. Обнови страницу перед повторной попыткой.'},409);
+  }
   if (action==='archive' || action==='restore') {
     if (access.role!=='creator') return json({message:'Удалить или восстановить студию может только создатель.'},403);
     await db.prepare('UPDATE studios SET archived = ? WHERE id = ? AND COALESCE(creator_email, ?) = ?').bind(action==='archive'?1:0,access.id,initialCreator,email).run();

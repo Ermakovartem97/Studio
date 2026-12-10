@@ -55,6 +55,12 @@ export function lockStudioForm(form) {
 export function teamPanel() {
   if (studioAccess.archived) return `<section class="studio-team-section"><h2>Студия удалена</h2><p class="meta">Восстанови студию, чтобы снова открыть рабочие данные и вернуть доступ участникам.</p>
     <div class="actions">${button('Все студии','','data-studio-directory','quiet')}${button('Восстановить студию','','data-team-action="restore"','primary')}</div>
+    ${studioAccess.role==='creator'?`<details class="studio-role-guide studio-purge">
+      <summary>Безвозвратное удаление</summary>
+      <p>Проекты, задачи, идеи, финансы и доступы будут удалены. Восстановить студию через Yatam будет невозможно.</p>
+      <label>Для подтверждения введи «${esc(studioAccess.name)}»<input type="text" data-team-purge-name maxlength="80" autocomplete="off" spellcheck="false"></label>
+      ${button('Удалить безвозвратно','','data-team-action="purge"','danger')}
+    </details>`:''}
     <p class="studio-team-message" role="status" hidden></p></section>`;
   return `<section class="studio-team-section"><h2>Название студии</h2><div class="studio-team-name">
     <label><span class="sr-only">Название студии</span><input type="text" data-team-name maxlength="80" value="${esc(studioAccess.name)}"></label>
@@ -95,7 +101,7 @@ export function bindStudioTeam(main,render) {
     for (const field of panel.querySelectorAll('input,select,button')) field.disabled=true;
     try {
       await requestAccess(change);
-      if (change.action==='archive') { openStudioDirectory(); return; }
+      if (change.action==='archive' || change.action==='purge') { openStudioDirectory(); return; }
       if (change.action==='restore') { location.reload(); return; }
       panel.innerHTML=teamPanel();
       if (change.action==='rename') render();
@@ -133,11 +139,22 @@ export function bindStudioTeam(main,render) {
       const input=control.closest('#profile-team').querySelector('[data-team-name]');
       if (input.value.trim()) save({action,name:input.value},control);
       else input.focus();
+    } else if (action==='purge' && studioAccess.role==='creator' && studioAccess.archived) {
+      const panel=control.closest('#profile-team');
+      const input=panel.querySelector('[data-team-purge-name]');
+      if (input.value===studioAccess.name) save({action,confirmName:input.value},control);
+      else {
+        const message=panel.querySelector('.studio-team-message');
+        message.textContent='Введи точное название студии.';
+        message.hidden=false;
+        input.focus();
+      }
     } else save({action,email:control.dataset.email},control);
   });
   main.addEventListener('keydown',event=>{
-    if (event.key!=='Enter' || !event.target.matches('[data-team-email],[data-team-name]')) return;
+    if (event.key!=='Enter' || !event.target.matches('[data-team-email],[data-team-name],[data-team-purge-name]')) return;
     event.preventDefault();
+    if (event.target.matches('[data-team-purge-name]')) return;
     const action=event.target.matches('[data-team-name]')?'rename':'grant';
     event.target.closest('#profile-team').querySelector(`[data-team-action="${action}"]`).click();
   });
