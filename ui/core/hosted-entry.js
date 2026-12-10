@@ -63,6 +63,12 @@ export async function showHostedEntry() {
   if (access?.provider!=='github') return false;
   document.documentElement.dataset.hosting='vercel';
   document.documentElement.toggleAttribute('data-guest-session',Boolean(access.guest));
+  if (!access.authenticated) {
+    // Pasting a link into an open login tab can change only the URL fragment.
+    window.addEventListener('hashchange',()=>{
+      if (/^#(?:invite|device)\/[A-Za-z0-9_-]{43}$/.test(location.hash)) location.reload();
+    });
+  }
   if (showDeviceEntry(access,()=>carryInvitation(true))) return true;
   carryInvitation(access.authenticated);
   if (access.authenticated) {
