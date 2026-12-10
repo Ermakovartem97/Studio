@@ -76,7 +76,10 @@ async function activity(db,repository,force,network) {
   }
   try { return json(await inFlight.get(key)); }
   catch (error) {
-    if (error.status===404) return failure(error.message,404);
+    if (error.status===404) {
+      if (row) await db.prepare('DELETE FROM studio_github_cache WHERE repository=? AND updated_at=?').bind(key,row.updated_at).run();
+      return failure(error.message,404);
+    }
     if (row && age<=keepFor) return json({...JSON.parse(row.payload),stale:true});
     return failure(error instanceof GitHubResponseError?error.message:'GitHub временно недоступен.',503);
   }

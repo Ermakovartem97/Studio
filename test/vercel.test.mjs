@@ -27,6 +27,7 @@ test('GitHub users can create isolated studios, accept invitations and customise
     if (target.startsWith('https://api.github.com/repos/')) {
       repositoryCalls++;
       assert.equal(init.headers.Authorization,undefined);
+      if (repositoryVisibility==='unavailable') return new Response(null,{status:503});
       if (target.includes('/commits?')) return Response.json([
         {sha,commit:{message:'Initial update\nDetails',author:{name:'Example',date:'2026-01-02T08:00:00Z'}}},
       ]);
@@ -156,8 +157,12 @@ test('GitHub users can create isolated studios, accept invitations and customise
   assert.equal(repositoryCalls,calls);
   assert.equal((await call(github.replace('project=p','project=unknown'),{cookie:owner})).status,404);
   await db.prepare('UPDATE studio_github_cache SET updated_at=?').bind(Date.now()-6*60*1000).run();
+  repositoryVisibility='unavailable';
+  assert.equal((await (await call(github,{cookie:owner})).json()).stale,true);
   repositoryVisibility='private';
   assert.equal((await call(github,{cookie:owner})).status,404);
+  repositoryVisibility='unavailable';
+  assert.equal((await call(github,{cookie:owner})).status,503);
   assert.equal((await call('/api/workspace?studio=main',{cookie:owner,body:{data,revision:2,scope:['projects']}})).status,200);
   assert.equal((await call(github,{cookie:owner})).status,404);
 
