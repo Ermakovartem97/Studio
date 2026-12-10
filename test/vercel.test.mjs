@@ -16,9 +16,10 @@ test('GitHub users can create isolated studios, accept invitations and customise
   const users={
     owner:{id:1,email:'owner@example.test',name:'Name from GitHub'},
     guest:{id:2,email:'guest@example.test',login:'guest-login'},
-    other:{id:3,email:'other@example.test',name:'New user'},
+    other:{id:3,email:'other@example.test',name:'New user',login:'other-login'},
     unverified:{id:4,email:'guest@example.test',verified:false},
     different:{id:5,email:'guest@example.test'},
+    newcomer:{id:6,email:'newcomer@example.test',login:'newcomer'},
   };
   const network=async (target,init)=>{
     if (target.endsWith('/access_token')) {
@@ -26,13 +27,17 @@ test('GitHub users can create isolated studios, accept invitations and customise
       assert.match(init.body.get('code_verifier'),/^[a-zA-Z0-9_-]{43}$/);
       return Response.json({access_token:init.body.get('code')});
     }
+    if (target.includes('/users/')) {
+      const identity=Object.values(users).find(user=>target.endsWith('/'+user.login));
+      return identity ? Response.json({type:'User',id:identity.id,login:identity.login}) : new Response(null,{status:404});
+    }
     const identity=users[init.headers.Authorization.slice(7)];
     return Response.json(target.endsWith('/emails') ?
       [{email:identity.email,primary:true,verified:identity.verified!==false}] : {id:identity.id,name:identity.name,login:identity.login});
   };
   const handle=createVercelHandler({env,database:async()=>db,network});
-  const call=(path,{cookie,body,headers,method='GET'}={})=>handle(new Request(origin+path,{
-    method:body?'PUT':method,headers:{
+  const call=(path,{cookie,body,headers,method=body?'PUT':'GET'}={})=>handle(new Request(origin+path,{
+    method,headers:{
       ...(cookie?{Cookie:cookie}:{}),...(body?{'Content-Type':'application/json'}:{}),...headers,
     },body:body?JSON.stringify(body):undefined,
   }));
@@ -81,6 +86,40 @@ test('GitHub users can create isolated studios, accept invitations and customise
   assert.equal((await call('/api/access?studio=main',{cookie:owner,body:{action:'revoke',email:'guest@example.test'}})).status,200);
   assert.equal((await call('/api/workspace?studio=main',{cookie:guest})).status,403);
   assert.equal((await call('/api/studios',{cookie:guest})).status,200);
+
+  const invite=(cookie,action,fields)=>call('/api/invitations',{
+    method:'POST',cookie,body:{action,...fields},headers:{Origin:origin},
+  });
+  assert.equal((await invite(guest,'create',{studio:'main',role:'member'})).status,403);
+  assert.equal((await invite(owner,'create',{studio:'main',role:'admin'})).status,400);
+  assert.equal((await invite(owner,'create',{studio:'main',role:'member',login:'missing'})).status,404);
+  const accountInvite=await invite(owner,'create',{studio:'main',role:'viewer',login:'@other-login'});
+  assert.equal(accountInvite.status,201);
+  assert.equal((await accountInvite.json()).token,null);
+  const {invitations:[pending]}=await (await call('/api/invitations',{cookie:other})).json();
+  assert.equal(pending.role,'viewer');
+  assert.equal((await invite(guest,'accept',{id:pending.id})).status,404);
+  assert.equal((await invite(other,'accept',{id:pending.id})).status,200);
+  assert.equal((await (await call('/api/access?studio=main',{cookie:other})).json()).role,'viewer');
+  assert.deepEqual((await (await call('/api/invitations',{cookie:other})).json()).invitations,[]);
+
+  const {token}=await (await invite(owner,'create',{studio:'main',role:'member'})).json();
+  assert.match(token,/^[a-zA-Z0-9_-]{43}$/);
+  const list=await (await call('/api/invitations?studio=main',{cookie:owner})).json();
+  assert.equal(list.invitations.length,1);
+  assert.ok(!JSON.stringify(list).includes(token));
+  assert.equal((await (await invite(guest,'inspect',{token})).json()).invitation.role,'member');
+  const newcomer=session(await login('newcomer'));
+  const redeemed=await Promise.all([invite(guest,'accept',{token}),invite(newcomer,'accept',{token})]);
+  assert.deepEqual(redeemed.map(response=>response.status).sort(),[200,404]);
+  const winner=redeemed[0].status===200?guest:newcomer;
+  assert.equal((await invite(winner,'accept',{token})).status,200);
+  assert.equal((await (await call('/api/access?studio=main',{cookie:winner})).json()).role,'member');
+
+  const revokedLink=await (await invite(owner,'create',{studio:'main',role:'viewer'})).json();
+  const {invitations:[revocable]}=await (await call('/api/invitations?studio=main',{cookie:owner})).json();
+  assert.equal((await invite(owner,'revoke',{id:revocable.id})).status,200);
+  assert.equal((await invite(guest,'inspect',{token:revokedLink.token})).status,404);
   assert.equal((await call('/api/auth/logout',{cookie:owner,method:'POST',headers:{Origin:origin}})).status,303);
   assert.equal((await call('/api/studios',{cookie:owner})).status,401);
 });

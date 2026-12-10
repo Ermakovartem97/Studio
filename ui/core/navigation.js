@@ -7,6 +7,7 @@ import { closeBoardPanel } from '../workspace/actions.js';
 import { canManageStudio, canWork, lockStudioForm, studioAccess } from './studio-access.js';
 import { currentStudio, selectedStudioId, studioStartScreen } from './studio-directory.js';
 import { moduleLinksPage } from './relation-panel.js';
+import { invitationScreen } from './invitations.js';
 
 export function route() {
   if (studioAccess.archived && studioAccess.role==='creator') return {page:'profile'};
@@ -87,7 +88,8 @@ export function render() {
   refreshRail();
   const title=profileActive ? 'Личный кабинет' : linksModule?.title || active?.routeTitle?.(current) || module?.title || active?.title || 'Пространство';
   $('#crumb').innerHTML=`<span class="crumb-root">${esc(studioAccess.name || currentStudio()?.name || 'Студия')}</span><span class="crumb-separator" aria-hidden="true">/</span><strong>${esc(title)}</strong>`;
-  main.innerHTML=profileActive ? profilePage(enabled,current.id)
+  main.innerHTML=current.page==='invite' ? invitationScreen()
+    : profileActive ? profilePage(enabled,current.id)
     : !selectedStudioId || current.page==='start' ? studioStartScreen()
     : !studioAccess.role ? heading('Доступ к студии закрыт',studioAccess.error || 'Попроси создателя добавить email твоего аккаунта.',
       button('Все студии','','data-studio-directory','quiet'))

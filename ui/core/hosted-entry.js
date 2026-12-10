@@ -1,10 +1,12 @@
 import { $, esc, main } from './ui.js';
+import { carryInvitation } from './invitations.js';
 
 export async function showHostedEntry() {
   const response=await fetch('/api/auth/session',{cache:'no-store'}).catch(()=>null);
   const access=await response?.json().catch(()=>null);
   if (access?.provider!=='github') return false;
   document.documentElement.dataset.hosting='vercel';
+  carryInvitation(access.authenticated);
   if (access.authenticated) {
     $('.top-actions').insertAdjacentHTML('beforeend',`<form action="/api/auth/logout" method="post">
       <button class="button quiet" type="submit">Выйти</button></form>`);

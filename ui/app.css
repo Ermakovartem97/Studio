@@ -727,3 +727,13 @@ dialog:has(.command-panel) { margin-top: min(15vh,110px); max-width: min(94vw,57
 .studio-welcome-list .studio-switch-item { min-height:36px }
 .profile-github-name { display:flex; justify-content:flex-end; padding: 0 18px 8px }
 @media (max-width:640px) { .studio-welcome-grid { grid-template-columns:1fr } }
+.studio-invitation-card { max-width:540px; padding:22px }
+.studio-invitation-card h1 { margin:0 0 9px }
+.studio-invitation-card .sub { margin:0 0 14px }
+.studio-invitation-card .button + .button { margin-left:6px }
+.studio-invitation-card [data-invite-feedback] { margin-top:10px }
+.studio-invitation-settings summary { cursor:pointer; font-weight:550; color:var(--ink) }
+.studio-invite-actions,.studio-invite-link { display:flex; flex-wrap:wrap; gap:7px 10px; align-items:center; margin:9px 0 }
+.studio-invite-link[hidden] { display:none }
+.studio-invite-link label { flex:1 1 190px }
+.studio-invitation-settings [data-invite-feedback] { margin:8px 0 }

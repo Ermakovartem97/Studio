@@ -1,6 +1,7 @@
 import worker from '../dist/server/index.js';
 import { getDatabase } from './vercel-db.mjs';
 import { activeSession, authRoute, sessionGitHubProfile } from './vercel-auth.mjs';
+import { invitationRoute } from './vercel-invitations.mjs';
 
 const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store'}});
 
@@ -21,6 +22,7 @@ export function createVercelHandler({env=process.env,database=getDatabase,networ
       const session=await activeSession(db,request);
       if (sessionInfo) return json({provider:'github',ready:true,authenticated:Boolean(session)});
       if (!session) return json({message:'Войди через GitHub.',code:'sign_in_required'},401);
+      if (url.pathname==='/api/invitations') return await invitationRoute(request,url,db,session,network);
       const headers=new Headers(request.headers);
       headers.set('oai-authenticated-user-id',session.user_id);
       headers.set('oai-authenticated-user-email',session.email);

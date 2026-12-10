@@ -12,6 +12,7 @@ import { prepareRecordLinks } from './core/relations.js';
 import { bindModuleSettings } from './core/module-settings.js';
 import { bindStudioSync, confirmDraftNavigation } from './core/studio-sync.js';
 import { showHostedEntry } from './core/hosted-entry.js';
+import { bindInvitations, loadInvitationInbox } from './core/invitations.js';
 
 import './workspace/actions.js';
 
@@ -22,7 +23,8 @@ if (!await showHostedEntry()) {
   bindStudioTeam(main,refreshRail);
   bindModuleSettings(main,refreshRail);
   bindRecordLinks();
-  await Promise.allSettled([loadStudioDirectory(),loadProfile()]);
+  bindInvitations();
+  await Promise.allSettled([loadStudioDirectory(),loadProfile(),loadInvitationInbox()]);
   bindStudioDirectory();
   if (selectedStudioId) await loadStudioAccess();
   const seed=selectedStudioId==='main' && document.documentElement.dataset.hosting!=='vercel' ? demo :
@@ -33,8 +35,10 @@ if (!await showHostedEntry()) {
   }
   bindWidgets();
   bindStudioSync(selectedStudioId,{render,refreshRail,renderWidgets});
-  window.addEventListener('hashchange',event=>{
-    if (confirmDraftNavigation(event)) render();
+  window.addEventListener('hashchange',async event=>{
+    if (!confirmDraftNavigation(event)) return;
+    if (location.hash.startsWith('#invite/')) await loadInvitationInbox();
+    render();
   });
   render();
 }

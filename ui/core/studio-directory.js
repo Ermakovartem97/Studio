@@ -1,4 +1,5 @@
 import { $, button, dialog, esc } from './ui.js';
+import { inviteInbox, loadInvitationInbox } from './invitations.js';
 
 export const roleNames={creator:'Создатель',admin:'Администратор',member:'Участник',viewer:'Просмотр'};
 export let selectedStudioId='';
@@ -40,9 +41,9 @@ export async function loadStudioDirectory() {
     ({studios}=await requestDirectory());
     let remembered;
     try { remembered=localStorage.getItem(lastStudioKey); } catch { /* Optional preference. */ }
-    if (location.hash==='#start' || document.documentElement.dataset.hosting==='vercel' &&
+    if (location.hash.startsWith('#invite/') || location.hash==='#start' || document.documentElement.dataset.hosting==='vercel' &&
       !requested && !location.hash && !studios.some(studio=>studio.id===remembered && !studio.archived)) {
-      history.replaceState(null,'',studioUrl('','start'));
+      history.replaceState(null,'',studioUrl('',location.hash.startsWith('#invite/')?location.hash:'start'));
       return;
     }
     selectedStudioId=requested ?? studios.find(studio=>studio.id===remembered && !studio.archived)?.id
@@ -70,15 +71,17 @@ export function studioStartScreen() {
   if (directoryError) return `<section class="page-head"><div><h1>Твои студии</h1><p class="sub">${esc(directoryError)}</p></div></section>`;
   const invited=studios.filter(studio=>studio.role!=='creator' && !studio.archived);
   const owned=studios.filter(studio=>studio.role==='creator');
+  const inbox=inviteInbox();
   return `<section class="studio-welcome">
     <header class="page-head"><div><h1>Твои студии</h1><p class="sub">Создай пространство для своей команды или открой студию по приглашению.</p></div></header>
     <div class="studio-welcome-grid">
       <article class="card"><h2>Создать свою студию</h2><p class="sub">Пустое пространство, где ты сможешь добавить свою команду и настроить модули.</p>
         ${button('Создать студию','','data-studio-create','primary')}</article>
       <article class="card"><h2>Подключиться к студии</h2>
-        ${invited.length ? `<div class="studio-welcome-list" aria-label="По приглашению">${studioOptions(invited)}</div>` :
-          `<p class="sub">Попроси создателя добавить основной подтверждённый email из твоего аккаунта${document.documentElement.dataset.hosting==='vercel'?' GitHub':''}.</p>
+        ${invited.length || inbox ? `<div class="studio-welcome-list" aria-label="По приглашению">${inbox}${studioOptions(invited)}</div>` :
+          `<p class="sub">${document.documentElement.dataset.hosting==='vercel'?'Попроси приглашение по нику GitHub или открой ссылку от создателя.':'Попроси создателя добавить подтверждённый email твоего аккаунта.'}</p>
           ${button('Проверить приглашения','','data-studio-check','quiet')}`}
+        <p class="meta" data-invite-feedback role="status" hidden></p>
       </article>
     </div>
     ${owned.length?`<section class="card studio-welcome-owned"><h2>Мои студии</h2><div class="studio-welcome-list">${studioOptions(owned)}</div></section>`:''}
@@ -91,8 +94,10 @@ export function renderStudioSwitcher() {
   picker.querySelector('.studio-switcher-name').textContent=active?.name || 'Выбрать студию';
   const groups=[['Мои студии',studios.filter(studio=>studio.role==='creator')],
     ['По приглашению',studios.filter(studio=>studio.role!=='creator')]];
+  const inbox=inviteInbox();
   picker.querySelector('.studio-switcher-list').innerHTML=groups.map(([label,entries])=>entries.length ? `<section>
-    <h2>${label}</h2>${studioOptions(entries)}</section>`:'').join('');
+    <h2>${label}</h2>${studioOptions(entries)}</section>`:'').join('') +
+    (inbox?`<section><h2>Новые приглашения</h2>${inbox}<p class="meta" data-invite-feedback role="status" hidden></p></section>`:'');
 }
 
 export function bindStudioDirectory() {
@@ -100,7 +105,11 @@ export function bindStudioDirectory() {
   renderStudioSwitcher();
   picker.addEventListener('toggle',async()=>{
     if (!picker.open) return;
-    try { ({studios}=await requestDirectory()); renderStudioSwitcher(); }
+    try {
+      const [directory]=await Promise.all([requestDirectory(),loadInvitationInbox()]);
+      studios=directory.studios;
+      renderStudioSwitcher();
+    }
     catch { /* Keep the studios already loaded. */ }
   });
   picker.addEventListener('keydown',event=>{

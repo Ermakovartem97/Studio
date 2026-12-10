@@ -1,5 +1,6 @@
 import { button, esc, options } from './ui.js';
 import { roleNames, selectedStudioLink, studioEndpoint, updateDirectoryStudio } from './studio-directory.js';
+import { teamInvitationsPanel } from './invitations.js';
 
 export { roleNames };
 const assignable={admin:roleNames.admin,member:roleNames.member,viewer:roleNames.viewer};
@@ -73,6 +74,7 @@ export function teamPanel() {
       <div><dt>Просмотр</dt><dd>Чтение данных и поиск.</dd></div>
     </dl></details>
   </section>
+  ${document.documentElement.dataset.hosting==='vercel'?teamInvitationsPanel():''}
   ${studioAccess.role==='creator'?`<section class="studio-team-section"><h2>Удаление студии</h2><p class="meta">Рабочие данные и доступ участников будут скрыты до восстановления.</p><details class="studio-role-guide"><summary>Удалить студию</summary>${button('Подтвердить удаление','','data-team-action="archive"','danger')}</details></section>`:''}
   <p class="studio-team-message" role="status" hidden></p>`;
 }
