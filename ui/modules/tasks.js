@@ -7,7 +7,8 @@ import { deleteTaskView, openTaskView, saveTaskView, taskViewControls } from './
 import { canWork, lockStudioForm } from '../core/studio-access.js';
 import { lockLinkedFields, resolvedRecord } from '../core/relations.js';
 import { recordLinksPanel } from '../core/relation-panel.js';
-import { studioEndpoint } from '../core/studio-directory.js';
+import { bindTaskDiscussion, bindTaskSubtasks, taskDiscussion, taskSubtasks } from './task-details.js';
+import { showTaskAvatars, taskAvatar, taskPeople } from './task-people.js';
 
 const defaultColumns = [
   {id:'todo',title:'К выполнению',done:false},
@@ -44,12 +45,6 @@ function assignTaskNumbers(workspace) {
   workspace.nextTaskNumber=next;
 }
 
-function avatar(owner) {
-  const initials=owner.trim().split(/\s+/).slice(0,2).map(part=>part.charAt(0)).join('') || '–';
-  const color=Array.from(owner).reduce((sum,letter)=>sum+letter.codePointAt(0),0)%5;
-  return `<span class="board-avatar" data-tone="${color}" aria-hidden="true">${esc(initials.toLocaleUpperCase('ru-RU'))}</span>`;
-}
-
 function recentTasks() {
   const horizon=upcoming(7);
   const rows = data.tasks.filter(t=>!isDone(t) && t.due && t.due<=horizon).sort((a,b)=>a.due.localeCompare(b.due)).slice(0,5);
@@ -80,8 +75,11 @@ function taskBoard(project,context) {
         <label class="task-search"><span class="search-glyph" aria-hidden="true"></span><span class="sr-only">Поиск задач</span><input type="search" data-filter="taskSearch" placeholder="Поиск задач" value="${esc(viewState.taskSearch)}"></label>
         <div class="board-people" role="group" aria-label="Фильтр по исполнителю">
           ${ownerFilterButton('','Все исполнители')}
-          ${owners.map(owner=>ownerFilterButton('person:'+owner,owner,avatar(owner))).join('')}
-          ${scoped.some(task=>!task.owner) ? ownerFilterButton('unassigned','Без исполнителя',avatar('')) : ''}
+          ${owners.map(owner=>{
+            const ids=new Set(scoped.filter(task=>task.owner===owner && task.assigneeId).map(task=>task.assigneeId));
+            return ownerFilterButton('person:'+owner,owner,taskAvatar(owner,ids.size===1?[...ids][0]:''));
+          }).join('')}
+          ${scoped.some(task=>!task.owner) ? ownerFilterButton('unassigned','Без исполнителя',taskAvatar('')) : ''}
         </div>
         ${boardPopover('filters',`<span class="filter-glyph" aria-hidden="true"></span>Фильтры${active.length ? `<span class="lane-count">${active.length}</span>` : ''}`,
           (project===undefined ? field('Проект','taskProject',viewState.taskFilter,{choices:projectOptions(),placeholder:'Все проекты'}) : '')+
@@ -119,6 +117,9 @@ function taskScope(project) {
 }
 
 function taskResults(scoped,project) {
+  if (scoped.some(task=>task.assigneeId)) {
+    taskPeople().then(people=>showTaskAvatars(main,people)).catch(()=>{});
+  }
   const search = viewState.taskSearch.toLocaleLowerCase('ru-RU').trim();
   const visible = scoped.filter(task=>(!viewState.taskOwner || (viewState.taskOwner==='unassigned' ? !task.owner : 'person:'+task.owner===viewState.taskOwner)) &&
     (!viewState.taskType || taskTypeOf(task)===viewState.taskType) &&
@@ -135,7 +136,7 @@ function taskTable(visible,project) {
   return `<div class="table-scroll task-table-wrap"><table class="task-table"><thead><tr><th>Задача</th>${project===undefined?'<th>Проект</th>':''}<th>Статус</th><th>Исполнитель</th><th>Приоритет</th><th>Срок</th></tr></thead>
     <tbody>${visible.map(task=>`<tr><td><button class="row-link" data-action="task" data-id="${esc(task.id)}">${esc(task.title)}</button></td>
     ${project===undefined?`<td>${esc(projectTitle(task.project))}</td>`:''}
-    <td>${badge(labels[task.stage],isDone(task)?'green':'')}</td><td><span class="board-owner">${avatar(task.owner || '')}<span>${esc(task.owner || 'Без исполнителя')}</span></span></td>
+    <td>${badge(labels[task.stage],isDone(task)?'green':'')}</td><td><span class="board-owner">${taskAvatar(task.owner || '',task.assigneeId)}<span>${esc(task.owner || 'Без исполнителя')}</span></span></td>
     <td>${taskPriorities[taskPriorityOf(task)]}</td><td>${task.due ? dueText(task.due) : '—'}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
@@ -164,7 +165,7 @@ function taskCard(task,project) {
     </div>`:''}
     ${viewState.taskCardTags && tags.length ? `<div class="board-tags">${tags.slice(0,3).map(tag=>`<span class="board-tag" title="${esc(tag)}">${esc(tag)}</span>`).join('')}${tags.length>3 ? `<span class="board-tag" aria-label="Ещё меток: ${tags.length-3}">+${tags.length-3}</span>` : ''}</div>` : ''}
     <footer class="board-task-footer">
-      <span class="board-owner" title="${esc(owner)}">${task.owner?avatar(task.owner):''}<span>${esc(owner)}</span></span>
+      <span class="board-owner" title="${esc(owner)}">${task.owner?taskAvatar(task.owner,task.assigneeId):''}<span>${esc(owner)}</span></span>
       ${viewState.taskCardDue && task.due ? `<span class="board-due ${!isDone(task) && task.due<localToday?'overdue':''}" title="Срок">${dueText(task.due)}</span>` : ''}</footer>
   </article>`;
 }
@@ -173,7 +174,10 @@ function assigneeField(task) {
   const selected=task.assigneeId || (task.owner?'previous':'');
   return `<div class="task-assignee">
     <label>Исполнитель
-      <select data-task-assignee>${options(task.owner?{[selected]:task.owner}:{},selected,'Без исполнителя')}</select>
+      <span class="task-assignee-control">
+        <span data-assignee-avatar ${task.owner?'':'hidden'}>${task.owner?taskAvatar(task.owner,task.assigneeId):''}</span>
+        <select data-task-assignee>${options(task.owner?{[selected]:task.owner}:{},selected,'Без исполнителя')}</select>
+      </span>
     </label>
     <input type="hidden" name="owner" value="${esc(task.owner)}">
     <input type="hidden" name="assigneeId" value="${esc(task.assigneeId)}">
@@ -186,6 +190,7 @@ async function bindAssigneeField(form) {
   const select=form.querySelector('[data-task-assignee]');
   const self=form.querySelector('[data-assign-self]');
   const status=form.querySelector('[data-assignee-status]');
+  const picture=form.querySelector('[data-assignee-avatar]');
   const {owner,assigneeId}=form.elements;
   if (owner.hasAttribute('data-live-field')) {
     select.disabled=true;
@@ -193,20 +198,24 @@ async function bindAssigneeField(form) {
     status.textContent='Исполнитель берётся из связанной записи.';
     return;
   }
-  if (!canWork()) return;
+  if (!canWork()) {
+    taskPeople().then(people=>showTaskAvatars(picture,people)).catch(()=>{});
+    return;
+  }
   const assigned={id:select.value,name:owner.value};
   let members=[];
   select.addEventListener('change',()=>{
     const person=members.find(member=>member.id===select.value);
     assigneeId.value=person?.id ?? (select.value===assigned.id && assigned.id!=='previous'?assigned.id:'');
     owner.value=person?.name ?? (select.value===assigned.id?assigned.name:'');
+    picture.hidden=!owner.value;
+    picture.innerHTML=owner.value?taskAvatar(owner.value,assigneeId.value):'';
+    showTaskAvatars(picture,members);
   });
   status.hidden=false;
   status.textContent='Загружаю участников…';
   try {
-    const response=await fetch(studioEndpoint('/api/access')+'&view=task-assignees',{cache:'no-store'});
-    if (!response.ok) throw new Error('Список участников недоступен.');
-    ({assignees:members}=await response.json());
+    members=[...await taskPeople()];
     if (!form.isConnected) return;
     members.sort((a,b)=>Number(b.self)-Number(a.self) || a.name.localeCompare(b.name,'ru'));
     const duplicateNames=new Set(members.filter((member,index)=>members.findIndex(item=>item.name===member.name)!==index).map(member=>member.name));
@@ -215,6 +224,7 @@ async function bindAssigneeField(form) {
     if (assigned.id && !Object.hasOwn(choices,assigned.id)) choices[assigned.id]=assigned.name+' · ранее назначен';
     const value=select.value;
     select.innerHTML=options(choices,value,'Без исполнителя');
+    showTaskAvatars(picture,members);
     status.hidden=true;
     const me=members.find(member=>member.self);
     if (me) {
@@ -236,7 +246,7 @@ function openTaskDialog(task,project,stage) {
   dialog.innerHTML=`<form id="edit-form" class="task-modal" data-kind="task" data-id="${esc(task.id || '')}">
     <header class="task-modal-header">
       <div class="task-modal-context">
-        <h2 id="dialog-title">${isEdit?'Задача':'Новая задача'}</h2>
+        <h2 id="dialog-title">${isEdit?esc(task.title):'Новая задача'}</h2>
         <p class="task-modal-project">${esc(projectTitle(project))}</p>
       </div>
       <button type="button" class="task-modal-close" data-action="close" aria-label="Закрыть задачу">×</button>
@@ -249,6 +259,7 @@ function openTaskDialog(task,project,stage) {
         ${field('Срок','due',task.due || '',{type:'date'})}
       </div>
       <label class="task-modal-description">Описание<textarea name="description" rows="4" maxlength="1000" placeholder="Опиши, что нужно сделать">${esc(task.description)}</textarea></label>
+      ${taskSubtasks(task)}
       <details class="task-modal-extra">
         <summary>Дополнительные поля</summary>
         <div class="task-modal-fields">
@@ -259,6 +270,7 @@ function openTaskDialog(task,project,stage) {
         </div>
       </details>
       ${task.id ? recordLinksPanel('tasks',task.id) : ''}
+      ${task.id ? taskDiscussion() : ''}
     </div>
     <p class="dialog-error task-modal-error" role="alert" hidden></p>
     <footer class="task-modal-footer">
@@ -272,6 +284,11 @@ function openTaskDialog(task,project,stage) {
   if (isEdit) lockLinkedFields(form,'tasks',task.id);
   lockStudioForm(form);
   void bindAssigneeField(form);
+  bindTaskSubtasks(form);
+  bindTaskDiscussion(form,dialog);
+  if (isEdit) form.elements.title.addEventListener('input',()=>{
+    form.querySelector('#dialog-title').textContent=form.elements.title.value.trim() || 'Задача';
+  });
   if (opener?.matches('[data-action="task"]')) {
     dialog.addEventListener('close',()=>{
       if (dialog.open) return;

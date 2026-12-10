@@ -3,6 +3,7 @@ import { $, button, dialog, esc, main, options, uid } from '../core/ui.js';
 import { data, lookup, persist, report, saving, upsert } from '../core/store.js';
 import { defaultColumns, doneColumn, openColumnDialog, saveColumn, setTaskStage, suppressTaskClickUntil, taskResults, taskScope } from '../modules/tasks.js';
 import { applyTaskView } from '../modules/task-views.js';
+import { readTaskSubtasks } from '../modules/task-details.js';
 import { go, moduleAction, moduleSubmit, navigate, render, route } from '../core/navigation.js';
 import { enabledModules } from '../core/modules.js';
 import { openCommand, pickCommand, updateCommand } from '../core/command.js';
@@ -338,6 +339,7 @@ document.addEventListener('submit',async event=>{
   if (kind==='task') {
     values.title=values.title.replace(/\s+/g,' ');
     values.tags=[...new Set(values.tags.split(',').map(tag=>tag.trim()).filter(Boolean))];
+    values.subtasks=readTaskSubtasks(form);
   }
   if (kind==='service') {
     if (values.url && !/^https?:\/\//i.test(values.url)) { report(new Error('Ссылка должна начинаться с https:// или http://.')); return; }

@@ -226,6 +226,60 @@ const scenarios=[
     assert.equal((await write({...data,tasks:[cleared]},2,['tasks'])).status,200);
     assert.deepEqual((await (await workspace()).json()).data.tasks,[cleared]);
   }],
+  ['Шаги задачи сохраняются и отмечаются независимо от статуса задачи',async({write,workspace})=>{
+    const data={...empty(),tasks:[task]};
+    const steps=[{id:'one',title:'Собрать материалы',done:false},{id:'two',title:'Открыть форму',done:true}];
+    assert.equal((await write({...data,tasks:[{...task,subtasks:steps}]},0,['tasks'],'member')).status,200);
+    assert.equal((await write({...data,tasks:[{...task,subtasks:[steps[0],steps[0]]}]},1,['tasks'],'member')).status,400);
+    steps[0].done=true;
+    assert.equal((await write({...data,tasks:[{...task,subtasks:steps}]},1,['tasks'],'member')).status,200);
+    assert.deepEqual((await (await workspace('viewer')).json()).data.tasks,[{...task,subtasks:steps}]);
+  }],
+  ['Обсуждение доступно команде, а повтор отправки не дублирует комментарий',async({db,write,call,access})=>{
+    const taskData={...empty(),tasks:[task]};
+    const thread='/api/task-comments?studio=main&task=task';
+    const message={clientId:randomUUID(),body:'Посмотри, пожалуйста, форму.',authorName:'Чужое имя'};
+    assert.equal((await call(thread,'member',message)).status,404);
+    assert.equal((await write(taskData,0,['tasks'])).status,200);
+    assert.equal((await call('/api/profile','member',{profile:savedProfile,revision:0})).status,200);
+    const [post,retry]=await Promise.all([call(thread,'member',message),call(thread,'member',message)]);
+    assert.equal(post.status,201);
+    assert.equal(retry.status,201);
+    const {comment}=await post.json();
+    assert.equal(comment.authorName,'Марина');
+    assert.equal(comment.body,message.body);
+    assert.deepEqual(await retry.json(),{comment});
+    assert.deepEqual(await (await call(thread,'viewer')).json(),{comments:[comment],hasMore:false});
+    assert.deepEqual(await (await call(thread+'&after='+comment.id,'viewer')).json(),{comments:[],hasMore:false});
+    assert.equal((await call(thread,'viewer',message)).status,403);
+    assert.equal((await call(thread,'stranger')).status,403);
+    assert.equal((await access({action:'modules',hiddenModules:['tasks']})).status,200);
+    assert.equal((await call(thread,'member')).status,403);
+    assert.equal((await access({action:'modules',hiddenModules:[]})).status,200);
+    assert.equal((await write(empty(),1,['tasks'])).status,200);
+    assert.equal((await call(thread,'member')).status,404);
+    assert.equal((await db.prepare('SELECT COUNT(*) AS count FROM studio_task_comments').first()).count,0);
+    assert.equal((await write(taskData,2,['tasks'])).status,200);
+    assert.equal((await call(thread,'member',message)).status,201);
+    assert.equal((await access({action:'archive'})).status,200);
+    assert.equal((await access({action:'purge',confirmName:'Моя студия'})).status,200);
+    assert.equal((await db.prepare('SELECT COUNT(*) AS count FROM studio_task_comments').first()).count,0);
+  }],
+  ['Аватар исполнителя использует выбранное в профиле фото или GitHub',async({db,call})=>{
+    await db.prepare("UPDATE studio_auth_accounts SET github_id='github:42' WHERE email='owner@example.test'").run();
+    const route='/api/access?studio=main&view=task-assignees';
+    const {assignees}=await (await call(route,'member')).json();
+    const owner=assignees.find(person=>person.name==='Создатель');
+    assert.equal(owner.appearance.githubId,'42');
+    const avatarPhoto='data:image/jpeg;base64,/9j/4A==';
+    const profile={...savedProfile,avatar:'photo',avatarPhoto};
+    assert.equal((await call('/api/profile','owner',{profile,revision:0})).status,200);
+    const {assignees:updated}=await (await call(route,'member')).json();
+    const appearance=updated.find(person=>person.id===owner.id).appearance;
+    assert.equal(appearance.avatar,'photo');
+    assert.equal(appearance.avatarPhoto,avatarPhoto);
+    assert.equal(appearance.githubId,undefined);
+  }],
   ['21. Безвозвратно удалить только выбранную студию из архива',async({db,call,write,access,workspace})=>{
     const id=randomUUID(), name='Тестовая студия';
     assert.equal((await call('/api/studios','owner',{id,name})).status,200);

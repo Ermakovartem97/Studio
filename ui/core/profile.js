@@ -28,6 +28,7 @@ async function request(method, body) {
   profile={...defaults,...result.profile};
   revision=result.revision;
   ready=true;
+  if (method==='PUT') document.dispatchEvent(new Event('profile-saved'));
 }
 
 export async function loadProfile() {

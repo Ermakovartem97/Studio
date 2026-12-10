@@ -395,7 +395,7 @@ td:last-child,th:last-child,.forecast-table td:not(:first-child),.forecast-table
 .board-task-footer { justify-content: space-between; min-height: 22px }
 .board-owner { min-width: 0; color: var(--subtle); font-size: .73rem }
 .board-owner>span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.board-avatar { display: grid; place-items: center; flex: none; min-width: 21px; height: 21px; border-radius: 50%; background: #b1c8e8; color: #25304d; font-size: .61rem; font-weight: 680 }
+.board-avatar { display: grid; place-items: center; flex: none; width: 21px; height: 21px; overflow: hidden; border-radius: 50%; background: #b1c8e8; color: #25304d; font-size: .61rem; font-weight: 680 }
 .board-avatar[data-tone="0"] { background: #a6dbd0; color: #204e48 }
 .board-avatar[data-tone="1"] { background: #c9bbec; color: #44346d }
 .board-avatar[data-tone="2"] { background: #efcf97; color: #594211 }
@@ -593,7 +593,7 @@ dialog:has(.task-modal) { width: min(94vw,630px); max-width: none; overflow: hid
 .task-modal-header,.task-modal-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 18px }
 .task-modal-header { border-bottom: 1px solid var(--line); background: var(--surface) }
 .task-modal-context { display: grid; gap: 3px; min-width: 0 }
-.task-modal-context h2 { font-size: 1rem; font-weight: 620 }
+.task-modal-context h2 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 1rem; font-weight: 620 }
 .task-modal-project { overflow: hidden; color: var(--muted); font-size: .76rem; white-space: nowrap; text-overflow: ellipsis }
 .task-modal-close { flex: none; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); font-size: 1.16rem; line-height: 1 }
 .task-modal-close:hover { background: var(--hover); border-color: var(--line-strong); color: var(--ink) }
@@ -603,6 +603,8 @@ dialog:has(.task-modal) { width: min(94vw,630px); max-width: none; overflow: hid
 .task-modal-title textarea { min-height: 41px; padding: 8px 9px; resize: none; field-sizing: content; font-size: 1.05rem; font-weight: 610; line-height: 1.35 }
 .task-modal-primary { display: grid; grid-template-columns: minmax(0,1.35fr) minmax(0,1fr) minmax(0,.95fr); gap: 9px; align-items: start }
 .task-assignee { display: grid; gap: 4px; min-width: 0 }
+.task-assignee-control { display: flex; align-items: center; gap: 5px }
+.task-assignee-control select { flex: 1 }
 .task-assignee .text-btn { justify-self: start; font-size: .76rem }
 .task-assignee [hidden] { display: none }
 .task-modal-description textarea { min-height: 88px; padding: 8px 9px; line-height: 1.5 }
@@ -610,6 +612,29 @@ dialog:has(.task-modal) { width: min(94vw,630px); max-width: none; overflow: hid
 .task-modal-extra summary { color: var(--subtle); font-size: .8rem; cursor: pointer }
 .task-modal-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; padding-top: 10px }
 .task-modal-fields .full { grid-column: 1/-1 }
+.task-detail-section { display: grid; gap: 7px; padding-top: 11px; border-top: 1px solid var(--line) }
+.task-detail-section > header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px }
+.task-detail-section h3 { font-size: .87rem; font-weight: 620 }
+.task-detail-section [hidden] { display: none }
+.task-detail-section [data-comments-older] { justify-self: start }
+.task-step-list,.task-comment-list { display: grid; gap: 5px; list-style: none; margin: 0; padding: 0 }
+.task-step-list:empty,.task-comment-list:empty { display: none }
+.task-step-list li { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 6px }
+.task-step-list [data-step-done] { width: 15px; min-height: 0; height: 15px; margin: 0 2px; accent-color: var(--purple) }
+.task-step-list [data-step-name] { border-color: transparent; background: transparent }
+.task-step-list [data-step-name]:is(:focus,:hover) { border-color: var(--line); background: var(--field) }
+.task-step-list :checked + [data-step-name] { color: var(--muted); text-decoration: line-through }
+.task-step-add,.task-comment-compose { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px; align-items: start }
+.task-step-add .button { align-self: stretch }
+.task-comment-compose .button { align-self: end }
+.task-comment-compose textarea { min-height: 59px; resize: vertical }
+.task-comment-list { gap: 0 }
+.task-comment-list li { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: start; gap: 8px; padding-block: 8px }
+.task-comment-list li + li { border-top: 1px solid var(--line) }
+.task-comment-list .board-avatar { width: 26px; height: 26px }
+.task-comment-author { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: .8rem }
+.task-comment-author time { color: var(--muted); font-size: .73rem }
+.task-comment-list p { margin-top: 3px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--subtle); font-size: .84rem; line-height: 1.5 }
 .task-modal-footer { min-height: 53px; border-top: 1px solid var(--line) }
 .task-modal-footer .danger { border-color: transparent; background: none }
 .task-modal-footer .danger:hover { border-color: #6a4551; background: #422b37 }

@@ -1,7 +1,7 @@
 import { headers, json } from './studio-http.mjs';
 import { changeStudioAccess, createStudio, getStudioAccess, initialStudioId, listStudios,
   memberChangedStructure, normalizeStudioEmail, studioAccessResponse, studioManagers, studioTaskAssignees,
-  studioWriteAllowed, studioWriteParams, workspaceModulesAllowed } from './studio-server.mjs';
+  studioWriteAllowed, studioWriteParams, taskComments, workspaceModulesAllowed } from './studio-server.mjs';
 import { validRelationData } from './ui/core/relation-data.js';
 import { changedWorkspaceModules } from './ui/core/workspace-scope.js';
 
@@ -57,7 +57,7 @@ export default {
       return json({ message: 'Войди, чтобы открыть рабочее пространство.' }, 401);
     }
 
-    if (!['/api/workspace','/api/profile','/api/health','/api/access','/api/studios'].includes(url.pathname)) {
+    if (!['/api/workspace','/api/profile','/api/health','/api/access','/api/studios','/api/task-comments'].includes(url.pathname)) {
       const asset = assets && Object.hasOwn(assets, url.pathname) && assets[url.pathname];
       if (!asset || !['HEAD', 'GET'].includes(request.method)) return new Response(null, { status: 404 });
       return new Response(request.method === 'HEAD' ? null : asset[1], {
@@ -95,7 +95,7 @@ export default {
           if (!access.role || access.archived || access.hiddenModules.includes('tasks')) {
             return json({message:'Список участников недоступен.'},403);
           }
-          return json({assignees:await studioTaskAssignees(db,access,email,userId)});
+          return json({assignees:await studioTaskAssignees(db,access,email,userId,true)});
         }
         if (request.method==='GET') return await studioAccessResponse(db,access,email);
         if (!studioManagers.has(access.role)) return json({message:'Управлять доступом может создатель или администратор.'},403);
@@ -114,6 +114,7 @@ export default {
         return json({message:'Студия удалена.'},410);
       }
       if (request.method==='PUT' && access.role==='viewer') return json({message:'У тебя доступ только на просмотр.'},403);
+      if (url.pathname==='/api/task-comments') return await taskComments(request,url,db,access,email,userId,initialCreator);
       if (url.pathname === '/api/health') {
         if (request.method !== 'GET') return json({message:'Метод недоступен.'},405);
         await db.prepare('SELECT revision FROM studio_workspaces WHERE studio_id = ?').bind(studioId).first();
@@ -141,6 +142,13 @@ export default {
         !scope.every(id=>typeof id==='string' && /^[a-z][a-z0-9-]{0,47}$/.test(id)))) {
         return json({message:'Неверный список модулей.'},400);
       }
+      if (data.tasks.some(task=>{
+        const steps=task?.subtasks;
+        return steps!==undefined && (!Array.isArray(steps) || steps.length>50 || steps.some(step=>
+          typeof step?.id!=='string' || !step.id || step.id.length>60 || typeof step.title!=='string' ||
+          !step.title.trim() || step.title.length>180 || typeof step.done!=='boolean') ||
+          new Set(steps.map(step=>step.id)).size!==steps.length);
+      })) return json({message:'Проверь подзадачи. Можно добавить до 50 шагов.'},400);
       const prior=await db.prepare('SELECT revision, payload FROM studio_workspaces WHERE studio_id = ?').bind(studioId).first();
       const previous=prior ? JSON.parse(prior.payload) : {demo:studioId===initialStudioId && env.STUDIO_EMPTY_START!==true};
       if (access.role!=='creator') {
