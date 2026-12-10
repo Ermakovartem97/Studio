@@ -2,8 +2,7 @@ import { data, lookup, persist, report, saving } from '../core/store.js';
 import { badge, button, dialog, dueText, empty, esc, field, heading, localToday, main, options, uid, upcoming } from '../core/ui.js';
 import { projectOptions, projectTitle } from './projects.js';
 import { viewState } from '../workspace/state.js';
-import { render, route } from '../core/navigation.js';
-import { deleteTaskView, openTaskView, saveTaskView, taskViewControls } from './task-views.js';
+import { render } from '../core/navigation.js';
 import { canWork, lockStudioForm } from '../core/studio-access.js';
 import { lockLinkedFields, resolvedRecord } from '../core/relations.js';
 import { recordLinksPanel } from '../core/relation-panel.js';
@@ -50,11 +49,11 @@ function recentTasks() {
   const rows = data.tasks.filter(t=>!isDone(t) && t.due && t.due<=horizon).sort((a,b)=>a.due.localeCompare(b.due)).slice(0,5);
   return rows.length ? `<ul class="list home-list">${rows.map(t => `<li class="list-row">${doneColumn() ? `<button type="button" class="task-toggle" data-action="finish" data-id="${t.id}" aria-label="Завершить задачу ${esc(t.title)}">✓</button>` : ''}<div><button class="row-link" data-action="task" data-id="${t.id}">${esc(t.title)}</button><div class="meta">${esc(projectTitle(t.project))}${t.owner ? ' · '+esc(t.owner) : ''}</div></div>${badge(dueText(t.due),t.due<localToday?'amber':'')}</li>`).join('')}</ul>` : empty('На ближайшие семь дней нет задач со сроком.');
 }
-function tasksPage(context) {
-  return heading('Задачи','',button('＋ Задача','task',`data-project="${esc(viewState.taskFilter)}"`,'primary'))+taskBoard(undefined,context);
+function tasksPage() {
+  return heading('Задачи','',button('＋ Задача','task',`data-project="${esc(viewState.taskFilter)}"`,'primary'))+taskBoard();
 }
 
-function taskBoard(project,context) {
+function taskBoard(project) {
   const scoped=taskScope(project);
   const owners=[...new Set(scoped.map(t=>t.owner || '').filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru'));
   const tags=[...new Set(scoped.flatMap(tagsFor))].sort((a,b)=>a.localeCompare(b,'ru'));
@@ -87,7 +86,6 @@ function taskBoard(project,context) {
           field('Приоритет','taskPriority',viewState.taskPriority,{choices:taskPriorities,placeholder:'Все приоритеты'})+
           (tags.length ? field('Метка','taskTag',viewState.taskTag,{choices:Object.fromEntries(tags.map(tag=>[tag,tag])),placeholder:'Все метки'}) : ''))}
         <div class="board-tools">
-          ${taskViewControls(context.read()?.views ?? [],project)}
           <div class="board-view-switch" role="group" aria-label="Вид задач">${[['board','Доска'],['list','Список']].map(([id,label])=>`<button type="button" data-action="task-view" data-id="${id}" aria-pressed="${viewState.taskView===id}">${label}</button>`).join('')}</div>
           ${boardPopover('view','Вид',[
             ['hideCompleted','Скрыть завершённые'],['compactCards','Компактные карточки'],
@@ -472,12 +470,7 @@ export default {
   },
   count:()=>data.tasks.filter(task=>!isDone(task)).length,
   create:{label:'Задачу',action:'task',projectScoped:true},
-  actions:{
-    'save-view':context=>openTaskView(context,route().page==='project' ? route().id : ''),
-    'delete-view':deleteTaskView,
-  },
-  submit:saveTaskView,
-  projectSections:{tasks:{title:'Задачи',render:(project,context)=>taskBoard(project.id,context),create:{label:'＋ Задача',action:'task'}}},
+  projectSections:{tasks:{title:'Задачи',render:project=>taskBoard(project.id),create:{label:'＋ Задача',action:'task'}}},
   search:()=>data.tasks.map(task=>resolvedRecord('tasks',task)).map(task=>({
     kind:'task',id:task.id,label:task.title,detail:'Задача',
     context:[taskKey(task),task.description,task.owner,projectTitle(task.project),...tagsFor(task)].join(' '),

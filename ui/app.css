@@ -408,10 +408,6 @@ td:last-child,th:last-child,.forecast-table td:not(:first-child),.forecast-table
 .board-task-kind[data-type=bug],.board-task-priority[data-priority=high],.board-due.overdue { background: color-mix(in srgb,var(--red) 12%,var(--raised)); color: var(--red) }
 .board-due { flex: none; padding: 2px 4px; border-radius: 4px; background: var(--field); color: var(--subtle); font-size: .71rem; white-space: nowrap }
 .compact-cards .board-task { padding: 6px 7px; gap: 3px }
-.task-saved-views { display: flex; align-items: center; flex-wrap: wrap; gap: 5px }
-.task-saved-views select { max-width: 13rem; min-height: 32px; width: auto }
-.view-check { display: flex; align-items: center; gap: 7px; margin-block: 10px }
-.view-check input { width: auto; min-height: auto }
 .record-links { display: flex; align-items: baseline; flex-wrap: wrap; gap: 7px 12px; margin-block: 0 12px; min-width: 0 }
 .record-links h3 { margin: 0; color: var(--muted); font-size: .75rem; font-weight: 600 }
 .record-link-items { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0 }
@@ -449,7 +445,7 @@ td:last-child,th:last-child,.forecast-table td:not(:first-child),.forecast-table
 :root:not([data-studio-role=creator]) [data-action=clear-demo] { display: none }
 :root[data-studio-role=viewer] :is(
   [data-action=idea-create],[data-action=idea-stage],[data-action=idea-field-add],[data-action=idea-field-remove],[data-action=convert],
-  [data-action=finish],[data-action=delete-prompt],[data-action="tasks:save-view"],[data-action=task]:not([data-id]),
+  [data-action=finish],[data-action=delete-prompt],[data-action=task]:not([data-id]),
   [data-action=project]:not([data-id]),[data-action=service]:not([data-id]),[data-action=transaction]:not([data-id]),
   #idea-save,#model-form button[type=submit],#edit-form button[type=submit]) { display: none }
 :root[data-studio-role=viewer] :is(.board-task,.drag-handle) { cursor: default }

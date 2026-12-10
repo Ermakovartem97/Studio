@@ -26,5 +26,4 @@ export const viewState = {
   taskCardDescription: false,
   taskCardTags: true,
   taskCardDue: true,
-  taskPreset: ''
 };

@@ -2,7 +2,6 @@ import { viewState } from './state.js';
 import { $, button, dialog, esc, main, options, uid } from '../core/ui.js';
 import { data, lookup, persist, report, saving, upsert } from '../core/store.js';
 import { defaultColumns, doneColumn, openColumnDialog, saveColumn, setTaskStage, suppressTaskClickUntil, taskResults, taskScope } from '../modules/tasks.js';
-import { applyTaskView } from '../modules/task-views.js';
 import { readTaskSubtasks } from '../modules/task-details.js';
 import { go, moduleAction, moduleSubmit, navigate, render, route } from '../core/navigation.js';
 import { enabledModules } from '../core/modules.js';
@@ -229,7 +228,6 @@ document.addEventListener('change',async event=>{
     if (filter==='taskPriority') viewState.taskPriority=input.value;
     if (filter==='taskTag') viewState.taskTag=input.value;
     if (['hideCompleted','compactCards','taskCardDescription','taskCardTags','taskCardDue'].includes(filter)) viewState[filter]=input.checked;
-    if (filter==='taskPreset') applyTaskView(data.extensions?.tasks?.views ?? [],route().page==='project' ? route().id : undefined,input.value);
     if (filter==='taskSearch' || filter==='ideaSearch') return;
     if (filter==='scenario') viewState.scenario=input.value;
     if (filter==='modelStart') {

@@ -134,7 +134,6 @@ export function navigate(destination) {
     viewState.scenario='base';
     viewState.taskOwner='';
     viewState.taskTag='';
-    viewState.taskPreset='';
   }
   go(destination);
 }
