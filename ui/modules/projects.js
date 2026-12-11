@@ -7,6 +7,9 @@ import { isModuleEnabled, projectSections } from '../core/modules.js';
 import { resolvedRecord } from '../core/relations.js';
 import { recordLinksPanel } from '../core/relation-panel.js';
 import { mountGitHub, projectGitHub, refreshGitHub, saveGitHub, unlinkGitHub } from './project-github.js';
+import { githubRepository } from '../core/github-repository.js';
+import { canManageStudio, canWork } from '../core/studio-access.js';
+import { projectSetupScreen } from './project-setup.js';
 
 const stages = { development:'В разработке', live:'Запущен' };
 const projectFields = {
@@ -81,13 +84,27 @@ function mapPage(project) {
 
 function projectPage(p, tab) {
   const sections=projectSections();
-  const section=sections[tab] || sections.map;
+  const task=data.tasks.find(item=>item.project===p.id);
+  const service=data.services.find(item=>item.project===p.id);
+  const repository=githubRepository(p.githubRepository);
+  const tasksEnabled=Boolean(sections.tasks);
+  const editable=canWork();
+  const showStart=editable && (tab==='start' || !repository || !service || tasksEnabled && !task);
+  if (!tab && editable && !task && !service && !repository) {
+    tab='start';
+    const url=new URL(location.href);
+    url.hash='project/'+p.id+'/start';
+    history.replaceState(null,'',url);
+  }
+  const visibleSections=Object.entries(sections).filter(([id])=>id!=='start' || showStart);
+  const section=(tab!=='start' || showStart ? sections[tab] : undefined) ?? sections.map;
   const extra=section.create ? button(section.create.label,section.create.action,`data-project="${esc(p.id)}"`,'quiet') : '';
   return heading(p.name,p.description,badge(stages[p.stage],'status '+(p.stage==='live'?'green':'amber'))+button('Изменить','project',`data-id="${p.id}"`)+extra)
     + recordLinksPanel('projects',p.id)
     + (p.owner || p.due || p.next ? `<div class="filters">${p.owner ? `<span class="pill">${esc(p.owner)}</span>`:''}${p.due ? `<span class="pill">Контрольная точка · ${dueText(p.due)}</span>`:''}${p.next ? `<span class="meta">${esc(p.next)}</span>`:''}</div>`:'')
-    + `<nav class="tabs" aria-label="Разделы проекта">${Object.entries(sections).map(([id,entry])=>`<button class="tab ${section===entry?'active':''}" ${section===entry?'aria-current="page"':''} data-route="project/${esc(p.id)}/${id}">${esc(entry.title)}</button>`).join('')}</nav>`
-    + section.render(p,contextFor(section.module));
+    + `<nav class="tabs" aria-label="Разделы проекта">${visibleSections.map(([id,entry])=>`<button class="tab ${section===entry?'active':''}" ${section===entry?'aria-current="page"':''} data-route="project/${esc(p.id)}/${id}">${esc(entry.title)}</button>`).join('')}</nav>`
+    + (tab==='start' && showStart ? projectSetupScreen(p,{task,service,repository,tasksEnabled,canManage:canManageStudio()}) :
+      section.render(p,contextFor(section.module)));
 }
 
 function serviceOptions(project) {
@@ -123,7 +140,7 @@ export default {
   },
   routeTitle({id}) { return id ? lookup('projects',id)?.name : undefined; },
   create:{label:'Проект',action:'project'},
-  projectSections:{map:{title:'Карта сервисов',render:mapPage},github:{title:'GitHub',render:projectGitHub}},
+  projectSections:{start:{title:'Начало работы',render:projectSetupScreen},map:{title:'Карта сервисов',render:mapPage},github:{title:'GitHub',render:projectGitHub}},
   actions:{'github-refresh':refreshGitHub,'github-unlink':unlinkGitHub},
   submit:saveGitHub,
   afterRender(root,{page,tab}) {

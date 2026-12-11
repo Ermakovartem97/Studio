@@ -15,7 +15,7 @@ const studioHome = modules => selectedStudioId && canManageStudio() && isEmptySt
 export function route() {
   if (studioAccess.archived && studioAccess.role==='creator') return {page:'profile'};
   const [page,id,requested] = location.hash.slice(1).split('/');
-  const tab=page==='project' && requested && Object.hasOwn(projectSections(),requested) ? requested : 'map';
+  const tab=page==='project' && requested ? (Object.hasOwn(projectSections(),requested)?requested:'map') : undefined;
   return {page:page || studioHome(enabledModules()),id,tab,fromSetup:page==='profile' && requested==='setup'};
 }
 

@@ -812,7 +812,7 @@ dialog:has(.command-panel) { margin-top: min(15vh,110px); max-width: min(94vw,57
 .studio-entry-mark-link { position:relative }
 .studio-entry-mark-link i { position:absolute; width:11px; height:7px; border:1.5px solid currentColor; border-radius:5px; transform:rotate(-30deg) translateX(-3px) }
 .studio-entry-mark-link i+i { transform:rotate(-30deg) translateX(3px) }
-.studio-entry-card h2,.studio-welcome-owned h2 { margin:0; color:#f7f4ff; font-size:1rem; font-weight:640 }
+.studio-entry-card :is(h2,h3),.studio-welcome-owned h2 { margin:0; color:#f7f4ff; font-size:1rem; font-weight:640 }
 .studio-entry-card .sub { margin:0; color:#bab6cd; font-size:.86rem }
 .studio-entry-form { display:grid; gap:8px; margin-top:9px; min-width:0 }
 .studio-entry-form label { color:#ddd6ed; font-size:.81rem }
@@ -835,6 +835,9 @@ dialog:has(.command-panel) { margin-top: min(15vh,110px); max-width: min(94vw,57
 .studio-setup-grid .primary:hover { background:#e5ddff }
 .studio-setup-footer { display:flex; justify-content:flex-end; margin-top:12px }
 .profile-setup-back { margin-bottom:10px }
+.project-setup { margin-top:12px }
+.project-setup .studio-welcome-hero { padding:clamp(23px,3.8vw,40px) }
+.project-setup .studio-welcome-hero h2 { margin:0 0 8px; font-size:clamp(1.7rem,4vw,2.85rem); line-height:1.04; letter-spacing:-.05em }
 .profile-github-name { display:flex; justify-content:flex-end; padding: 0 18px 8px }
 @media (max-width:640px) {
   .studio-welcome-grid { grid-template-columns:minmax(0,1fr) }
