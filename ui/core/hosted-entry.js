@@ -1,13 +1,14 @@
 import { $, esc, main } from './ui.js';
 import { bindGuestInvitation, carryInvitation, renderGuestInvitation } from './invitations.js';
 import { showDeviceEntry } from './guest-devices.js';
+import { authLayout } from './auth-layout.js';
 
 function linkEntry() {
   return `<details class="hosted-link-entry">
     <summary>Войти по ссылке</summary>
     <form class="hosted-email-form" id="link-login">
       <p class="meta">Вставь приглашение в студию или ссылку с устройства, где ты уже вошёл.</p>
-      <label>Ссылка<input name="link" type="url" autocomplete="off" spellcheck="false" maxlength="512" required></label>
+      <label>Ссылка<input name="link" type="url" autocomplete="off" spellcheck="false" maxlength="512" placeholder="https://…" required></label>
       <button type="submit" class="button">Открыть ссылку</button>
       <p class="meta hosted-email-feedback" role="status" hidden></p>
     </form>
@@ -33,11 +34,11 @@ function bindLinkEntry(form) {
 
 function emailForm() {
   return `<form class="hosted-email-form" id="email-login">
-    <div data-email-address><label>Email<input name="email" type="email" autocomplete="email" maxlength="254" required></label></div>
-    <div data-email-code hidden><label>Код из письма<input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" disabled required></label></div>
+    <div data-email-address><label>Электронная почта<input name="email" type="email" autocomplete="email" maxlength="254" placeholder="name@example.com" required></label></div>
+    <div data-email-code hidden><label>Код из письма<input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" placeholder="8 цифр" disabled required></label></div>
     <p class="meta hosted-email-feedback" role="status" hidden></p>
-    <div class="actions"><button type="submit" class="button primary">Получить код</button>
-      <button type="button" class="button quiet" data-email-reset hidden>Другой адрес или новый код</button></div>
+    <button type="submit" class="button primary">Получить код</button>
+    <button type="button" class="text-btn" data-email-reset hidden>Сменить почту или запросить новый код</button>
   </form>`;
 }
 
@@ -47,6 +48,10 @@ function bindEmailForm(form) {
   const submit=form.querySelector('button[type="submit"]');
   const reset=form.querySelector('[data-email-reset]');
   const status=form.querySelector('[role="status"]');
+  const heading=main.querySelector('#auth-title');
+  const initialHeading=heading.textContent;
+  const intro=main.querySelector('[data-auth-intro]');
+  const initialIntro=intro?.textContent;
   let challenge='';
   function showCode(show) {
     form.querySelector('[data-email-address]').hidden=show;
@@ -54,6 +59,8 @@ function bindEmailForm(form) {
     email.disabled=show;
     code.disabled=!show;
     reset.hidden=!show;
+    heading.textContent=show?'Проверь почту':initialHeading;
+    if (intro) intro.textContent=show?`Код отправлен на ${email.value.trim()}. Он действует 10 минут.`:initialIntro;
     submit.textContent=show?'Войти':'Получить код';
     (show?code:email).focus();
   }
@@ -68,6 +75,7 @@ function bindEmailForm(form) {
     if (submit.disabled) return;
     submit.disabled=reset.disabled=true;
     status.hidden=false;
+    delete status.dataset.error;
     status.textContent=challenge?'Проверяю код…':'Отправляю письмо…';
     try {
       const body=challenge?{action:'verify',challenge,code:code.value}:{action:'send',email:email.value};
@@ -78,9 +86,10 @@ function bindEmailForm(form) {
       if (!response.ok) throw new Error(result.message || 'Не удалось войти.');
       if (result.authenticated) { location.reload(); return; }
       challenge=result.challenge;
-      status.textContent='Введи 8-значный код из письма. Он действует 10 минут.';
+      status.hidden=true;
       showCode(true);
     } catch (error) {
+      status.dataset.error='';
       status.textContent=error instanceof TypeError?'Нет связи с Yatam. Попробуй ещё раз.':error.message;
     } finally { submit.disabled=reset.disabled=false; }
   });
@@ -112,19 +121,22 @@ export async function showHostedEntry() {
     account:'Этот email уже привязан к другому аккаунту GitHub. Войди с исходным аккаунтом.',
     invalid:'Вход не завершился. Проверь основной email в GitHub и попробуй снова.',
   };
-  const message=(Object.hasOwn(messages,login) && messages[login]) ||
-    (access.unavailable?'Сервер временно недоступен.':access.ready?
-      (access.emailLogin?'Выбери удобный способ входа.':'Войди через GitHub или по ссылке.'):
-      'Владелец ещё настраивает развёртывание.');
+  const ready=access.ready && !access.unavailable;
+  const loginError=Object.hasOwn(messages,login)?messages[login]:'';
+  const message=access.unavailable?'Сервер временно недоступен. Попробуй чуть позже.':access.ready?
+    (access.emailLogin?'Введи адрес, и мы пришлём одноразовый код.':'Открой свою студию через GitHub или по ссылке.') :
+    'Владелец ещё настраивает развёртывание.';
   document.documentElement.classList.add('hosted-login');
   const target='/api/auth/login'+(studio?'?studio='+encodeURIComponent(studio):'');
-  const invitation=access.ready && !access.unavailable ? await renderGuestInvitation() : '';
-  main.innerHTML=`<section class="card hosted-login-card">
-    <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
-    <h1>${invitation?'Приглашение в студию':'Yatam'}</h1>
-    ${invitation || `<p class="sub">${esc(message)}</p>`}
-    ${access.ready && !access.unavailable?`${access.emailLogin?emailForm():''}${invitation?'':linkEntry()}
-      <a class="button ${access.emailLogin || invitation?'':'primary'}" href="${esc(target)}">Войти через GitHub</a>`:''}</section>`;
+  const invitation=ready && await renderGuestInvitation();
+  main.innerHTML=authLayout(invitation?'Приглашение в студию':'Войти в Yatam',`
+    ${invitation || `<p class="sub" data-auth-intro>${esc(message)}</p>`}
+    ${loginError?`<p class="auth-notice" role="status">${esc(loginError)}</p>`:''}
+    ${ready?`${access.emailLogin && !invitation?emailForm():''}
+      ${access.emailLogin && !invitation?'<div class="auth-divider">или</div>':''}
+      <a class="button auth-github ${access.emailLogin || invitation?'':'primary'}" href="${esc(target)}">Войти через GitHub</a>
+      ${access.emailLogin && invitation?`<details class="hosted-link-entry"><summary>Войти по email</summary>${emailForm()}</details>`:''}
+      ${invitation?'<a class="text-btn auth-return" href="/">Другие способы входа</a>':linkEntry()}`:''}`);
   bindLinkEntry(main.querySelector('#link-login'));
   bindEmailForm(main.querySelector('#email-login'));
   bindGuestInvitation(main.querySelector('#guest-invitation'));

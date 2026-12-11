@@ -1,5 +1,6 @@
 import { main } from './ui.js';
 import { selectedStudioId } from './studio-directory.js';
+import { authLayout } from './auth-layout.js';
 
 async function request(body) {
   const response=await fetch('/api/auth/session',{
@@ -61,15 +62,12 @@ export function showDeviceEntry(access,onAccept) {
   if (!token) return false;
   document.documentElement.classList.add('hosted-login');
   const ready=access.ready && !access.unavailable;
-  main.innerHTML=`<section class="card hosted-login-card">
-    <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
-    <h1>Вход на другом устройстве</h1>
+  main.innerHTML=authLayout('Вход на другом устройстве',`
     <p class="sub">${access.authenticated?'Ты уже вошёл на этом устройстве. Открой ссылку в другом профиле браузера, чтобы сохранить текущий вход.':
       ready?'Открой свой профиль Yatam и продолжи работу в студии.':'Сервис временно недоступен. Попробуй позже.'}</p>
     ${ready && !access.authenticated?'<button class="button primary" type="button" data-device-accept>Войти в Yatam</button>':''}
     <p class="meta" data-device-status role="status" hidden></p>
-    <a class="button quiet" href="/">На главную</a>
-  </section>`;
+    <a class="text-btn auth-return" href="/">На главную</a>`);
   const button=main.querySelector('[data-device-accept]');
   const status=main.querySelector('[data-device-status]');
   button?.addEventListener('click',async()=>{
