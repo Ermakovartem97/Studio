@@ -1,7 +1,8 @@
-import { $, esc, heading, main, options } from './ui.js';
+import { $, esc, main, options } from './ui.js';
 import { appearanceControls, avatarContent, avatarControls, encodeAvatar, profileAppearance } from './appearance.js';
 import { applyTheme } from './themes.js';
 import { canManageStudio, roleNames, studioAccess, teamPanel } from './studio-access.js';
+import { selectedStudioId } from './studio-directory.js';
 import { moduleSettingsPanel } from './module-settings.js';
 import { enabledModules } from './modules.js';
 import { bindDeviceSettings, deviceSettings } from './guest-devices.js';
@@ -83,16 +84,19 @@ function startPageOptions(modules,selected) {
 }
 
 export function profilePage(modules,requestedPanel,fromSetup) {
-  if (!ready) return heading('Личный кабинет','')+`<section class="card profile-unavailable"><p>Не удалось загрузить личный кабинет.</p><button class="button" type="button" id="profile-retry">Повторить</button><p class="profile-error" role="alert" hidden></p></section>`;
+  const signOut=document.documentElement.dataset.hosting==='vercel' ?
+    `<form action="/api/auth/logout" method="post" data-sign-out><button class="button quiet" type="submit">Выйти</button></form>` : '';
+  const header=`<header class="profile-header"><div class="actions"><h1>Личный кабинет</h1>${studioAccess.role?`<span class="pill">${roleNames[studioAccess.role]}</span>`:''}</div>${signOut}</header>`;
+  const back=fromSetup?'<button type="button" class="text-btn profile-setup-back" data-route="setup">← К настройке студии</button>':
+    !selectedStudioId?'<button type="button" class="text-btn profile-setup-back" data-studio-directory>← Все студии</button>':'';
+  if (!ready) return `<section class="profile-screen">${back}${header}<section class="card profile-unavailable"><p>Не удалось загрузить личный кабинет.</p><button class="button" type="button" id="profile-retry">Повторить</button><p class="profile-error" role="alert" hidden></p></section></section>`;
   const appearance=appearanceFor(profile);
   if (canManageStudio() && (['modules','team'].includes(requestedPanel) ||
     fromSetup && ['details','appearance','settings'].includes(requestedPanel))) profilePanel=requestedPanel;
   const activePanel=studioAccess.archived?'team':!canManageStudio() && ['team','modules'].includes(profilePanel)?'details':profilePanel;
   const hidden=panel=>panel===activePanel?'':'hidden';
   const tab=(id,label,icon)=>`<button type="button" class="profile-nav-button" data-profile-panel="${id}" aria-controls="profile-${id}" aria-pressed="${id===activePanel}"><span class="profile-nav-icon ${icon}" aria-hidden="true"></span>${label}</button>`;
-  return `<form id="personal-profile" class="profile-screen">
-    ${fromSetup?'<button type="button" class="text-btn profile-setup-back" data-route="setup">← К настройке студии</button>':''}
-    <header class="profile-header"><h1>Личный кабинет</h1>${studioAccess.role?`<span class="pill">${roleNames[studioAccess.role]}</span>`:''}</header>
+  return `<section class="profile-screen">${back}${header}<form id="personal-profile">
     <div class="profile-layout">
       <nav class="profile-nav" aria-label="Разделы личного кабинета">
         ${studioAccess.archived?'':tab('details','Профиль','')+tab('appearance','Оформление','palette')+tab('settings','Настройки','sliders')}
@@ -128,7 +132,7 @@ export function profilePage(modules,requestedPanel,fromSetup) {
       <div class="profile-footer"><p class="profile-message" role="status"></p><p class="profile-error" role="alert" hidden></p><button type="submit" class="button primary">Сохранить</button></div>
       </div>
     </div>
-  </form>`;
+  </form></section>`;
 }
 
 function readForm(form) {

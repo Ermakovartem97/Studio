@@ -110,10 +110,7 @@ export async function showHostedEntry() {
   }
   if (showDeviceEntry(access,()=>carryInvitation(true))) return true;
   carryInvitation(access.authenticated);
-  if (access.authenticated) {
-    document.querySelectorAll('[data-sign-out]').forEach(form=>{ form.hidden=false; });
-    return false;
-  }
+  if (access.authenticated) return false;
   const params=new URLSearchParams(location.search);
   const login=params.get('login');
   const studio=params.get('studio');

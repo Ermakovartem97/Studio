@@ -39,8 +39,8 @@ export function openStudioDirectory(section='') {
 }
 
 function canLeaveStudio() {
-  const draft=$('#idea-save:not(:disabled)') || $('.profile-message')?.textContent==='Есть несохранённые изменения';
-  return !draft || window.confirm('В этой студии есть несохранённые изменения. Продолжить?');
+  const draft=$('#idea-save:not(:disabled),#personal-profile[data-studio-draft]');
+  return !draft || window.confirm('Есть несохранённые изменения. Продолжить?');
 }
 
 export async function loadStudioDirectory() {
@@ -71,9 +71,60 @@ export function updateDirectoryStudio(access) {
   renderStudioSwitcher();
 }
 
-function studioOptions(entries) {
-  return entries.map(entry=>`<button class="studio-switch-item" type="button" data-studio-switch="${esc(entry.id)}"
-    ${entry.id===selectedStudioId?'aria-current="true"':''}><span>${esc(entry.name)}</span><small>${entry.archived?'Удалена':roleNames[entry.role]}</small></button>`).join('');
+function studioOption(entry) {
+  return `<button class="studio-switch-item" type="button" data-studio-switch="${esc(entry.id)}"
+    ${entry.id===selectedStudioId?'aria-current="true"':''}><span>${esc(entry.name)}</span><small>${entry.archived?'Удалена':roleNames[entry.role]}</small></button>`;
+}
+
+export function confirmStudioPurge(studio) {
+  if (dialog.open || studio?.role!=='creator' || !studio.archived) return;
+  dialog.innerHTML=`<form class="dialog-inner" aria-describedby="studio-purge-description">
+    <h2 id="dialog-title">Удалить студию безвозвратно?</h2>
+    <p id="studio-purge-description" class="sub">Проекты, задачи, идеи, финансы и доступы будут удалены. Восстановить студию через Yatam будет невозможно.</p>
+    <label>Для подтверждения введи «${esc(studio.name)}»<input name="confirmName" required maxlength="80" autocomplete="off" spellcheck="false"></label>
+    <p class="dialog-error" role="alert" hidden></p>
+    <div class="dialog-actions"><div></div><div class="actions">${button('Отмена','close')}<button class="button danger" type="submit">Удалить безвозвратно</button></div></div>
+  </form>`;
+  const form=dialog.querySelector('form');
+  const input=form.elements.confirmName;
+  const submit=form.querySelector('[type=submit]');
+  const cancel=form.querySelector('[data-action=close]');
+  const message=form.querySelector('[role=alert]');
+  form.addEventListener('keydown',event=>{
+    if (event.key==='Escape' && submit.disabled) event.preventDefault();
+  });
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if (submit.disabled) return;
+    const confirmName=input.value;
+    if (confirmName!==studio.name) {
+      message.textContent='Введи точное название студии.';
+      message.hidden=false;
+      input.focus();
+      return;
+    }
+    message.hidden=true;
+    submit.disabled=cancel.disabled=input.readOnly=true;
+    try {
+      const response=await fetch(`/api/access?studio=${encodeURIComponent(studio.id)}`,{
+        method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'purge',confirmName}),
+      });
+      if (!response.ok) {
+        const result=await response.json().catch(()=>({}));
+        throw new Error(result.message || 'Не удалось удалить студию.');
+      }
+    } catch (error) {
+      message.textContent=error instanceof TypeError?'Нет связи с Yatam. Попробуй ещё раз.':error.message;
+      message.hidden=false;
+      submit.disabled=cancel.disabled=input.readOnly=false;
+      input.focus();
+      return;
+    }
+    if (selectedStudioId) openStudioDirectory();
+    else location.reload();
+  });
+  dialog.showModal();
+  input.focus();
 }
 
 export function studioStartScreen() {
@@ -84,7 +135,7 @@ export function studioStartScreen() {
   const inbox=inviteInbox();
   const hosted=document.documentElement.dataset.hosting==='vercel';
   const guest=document.documentElement.hasAttribute('data-guest-session');
-  const hasStudios=owned.length || invited.length;
+  const hasStudios=owned.length || invited.length || archived.length;
   return `<section class="studio-welcome">
     <header class="studio-welcome-hero">
       <h1>${hasStudios?'Твои студии':'Добро пожаловать в Yatam'}</h1>
@@ -112,22 +163,25 @@ export function studioStartScreen() {
     </div>
     ${inbox?`<section class="studio-welcome-owned"><h2>Новые приглашения</h2><div class="studio-welcome-list">${inbox}</div>
       <p class="auth-notice" data-invite-feedback role="status" hidden></p></section>`:''}
-    ${owned.length?`<section class="studio-welcome-owned"><h2>Мои студии</h2><div class="studio-welcome-list">${studioOptions(owned)}</div></section>`:''}
-    ${invited.length?`<section class="studio-welcome-owned"><h2>Студии команды</h2><div class="studio-welcome-list">${studioOptions(invited)}</div></section>`:''}
-    ${archived.length?`<section class="studio-welcome-owned"><h2>Удалённые студии</h2><div class="studio-welcome-list">${studioOptions(archived)}</div></section>`:''}
+    ${owned.length?`<section class="studio-welcome-owned"><h2>Мои студии</h2><div class="studio-welcome-list">${owned.map(studioOption).join('')}</div></section>`:''}
+    ${invited.length?`<section class="studio-welcome-owned"><h2>Студии команды</h2><div class="studio-welcome-list">${invited.map(studioOption).join('')}</div></section>`:''}
+    ${archived.length?`<section class="studio-welcome-owned"><h2>Удалённые студии</h2><div class="studio-welcome-list">${archived.map(studio=>`<div class="studio-archive-row">
+      ${studioOption(studio)}<button type="button" class="button quiet danger" data-studio-purge="${esc(studio.id)}" aria-label="Удалить безвозвратно: ${esc(studio.name)}">Удалить безвозвратно</button></div>`).join('')}</div></section>`:''}
   </section>`;
 }
 
 function renderStudioSwitcher() {
   const picker=$('#studio-switcher');
   const active=currentStudio();
-  picker.querySelector('.studio-switcher-name').textContent=active?.name || 'Выбрать студию';
-  picker.querySelector('summary').setAttribute('aria-label',active ? 'Сменить студию · '+active.name : 'Сменить студию');
-  const groups=[['Мои студии',studios.filter(studio=>studio.role==='creator')],
-    ['По приглашению',studios.filter(studio=>studio.role!=='creator')]];
+  const activeName=active?.archived?'':active?.name;
+  picker.querySelector('.studio-switcher-name').textContent=activeName || 'Выбрать студию';
+  picker.querySelector('summary').setAttribute('aria-label',activeName ? 'Сменить студию · '+activeName : 'Сменить студию');
+  const available=studios.filter(studio=>!studio.archived);
+  const groups=[['Мои студии',available.filter(studio=>studio.role==='creator')],
+    ['По приглашению',available.filter(studio=>studio.role!=='creator')]];
   const inbox=inviteInbox();
   const markup=groups.map(([label,entries])=>entries.length ? `<section>
-    <h2>${label}</h2>${studioOptions(entries)}</section>`:'').join('') +
+    <h2>${label}</h2>${entries.map(studioOption).join('')}</section>`:'').join('') +
     (inbox?`<section><h2>Новые приглашения</h2>${inbox}<p class="meta" data-invite-feedback role="status" hidden></p></section>`:'');
   if (markup!==studioSwitcherMarkup) {
     picker.querySelector('.studio-switcher-list').innerHTML=markup;
@@ -159,6 +213,11 @@ export function bindStudioDirectory() {
       return;
     }
     if (event.target.closest('[data-studio-check]')) { location.reload(); return; }
+    const purge=event.target.closest('[data-studio-purge]');
+    if (purge) {
+      confirmStudioPurge(studios.find(studio=>studio.id===purge.dataset.studioPurge));
+      return;
+    }
     const change=event.target.closest('[data-studio-switch]');
     if (change) {
       const id=change.dataset.studioSwitch;
