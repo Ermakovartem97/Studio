@@ -542,12 +542,38 @@ td:last-child,th:last-child,.forecast-table td:not(:first-child),.forecast-table
 .studio-member-list li > div { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere }
 .studio-member-list small { margin-left: 6px; color: var(--muted) }
 .studio-member-list select,.studio-member-list .button { min-height: 29px; font-size: .77rem }
-.studio-role-guide { margin-top: 8px; color: var(--subtle); font-size: .82rem }
-.studio-role-guide summary { cursor: pointer }
-.studio-role-guide [data-team-action=archive] { margin-top: 8px }
+.disclosure { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--field) }
+.disclosure[open] { border-color: var(--line-strong) }
+.disclosure-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; padding: 9px 12px; border-radius: inherit; color: var(--ink); cursor: pointer; list-style: none }
+.disclosure-header::-webkit-details-marker { display: none }
+.disclosure-header::marker { content: '' }
+.disclosure-header:hover,.disclosure[open] > .disclosure-header { background: var(--raised) }
+.disclosure-header:focus-visible { outline: 2px solid var(--purple); outline-offset: -2px }
+.disclosure[open] > .disclosure-header { border-radius: var(--radius) var(--radius) 0 0 }
+.disclosure-label { display: grid; min-width: 0; gap: 3px; font-size: .86rem; line-height: 1.35 }
+.disclosure-label small { color: var(--muted); font-size: .77rem }
+.disclosure-chevron { display: grid; flex: none; place-items: center; width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); background: var(--field) }
+.disclosure-chevron::before { content: ''; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg) }
+.disclosure[open] .disclosure-chevron::before { transform: translateY(2px) rotate(225deg) }
+.disclosure-body { min-width: 0; padding: 12px; border-top: 1px solid var(--line) }
+.disclosure-danger { border-color: color-mix(in srgb,var(--red) 18%,var(--line)) }
+.disclosure-danger .disclosure-label strong { color: var(--red) }
+.disclosure-danger .disclosure-body > .button { margin-top: 9px }
+@media (prefers-reduced-motion: no-preference) {
+  .disclosure-chevron::before { transition: transform .16s ease-out }
+  .disclosure[open] > .disclosure-body { animation: disclosure-reveal .18s ease-out both }
+}
+@keyframes disclosure-reveal { from { opacity: 0; transform: translateY(-3px) } to { opacity: 1; transform: translateY(0) } }
+.studio-team-section > .studio-member-list + .disclosure { margin-top: 10px }
+.studio-team-section select {
+  padding-right: 28px;
+  background: linear-gradient(45deg,transparent 41%,var(--muted) 43% 57%,transparent 59%) calc(100% - 15px) center/5px 8px no-repeat,
+    linear-gradient(-45deg,transparent 41%,var(--muted) 43% 57%,transparent 59%) calc(100% - 10px) center/5px 8px no-repeat,var(--field);
+}
 .studio-team-purge { margin-top: 14px }
-.studio-role-guide dl { margin: 6px 0 0 }
-.studio-role-guide dl > div { display: grid; grid-template-columns: minmax(85px,115px) minmax(0,1fr); gap: 6px; padding: 3px 0 }
+.studio-role-guide { display: grid; gap: 6px; margin: 0; font-size: .8rem; line-height: 1.45 }
+.studio-role-guide > div { display: grid; grid-template-columns: minmax(95px,115px) minmax(0,1fr); gap: 8px }
+.studio-role-guide dt { font-weight: 570 }
 .studio-role-guide dd { margin: 0; color: var(--muted) }
 .module-settings-list { margin: 12px 0 0; padding: 0; list-style: none; border-block-start: 1px solid var(--line) }
 .module-settings-list > li { display: grid; grid-template-columns: 28px 20px minmax(0,1fr) auto auto; align-items: center; gap: 8px; min-height: 45px; padding-block: 4px; border-block-end: 1px solid var(--line) }
@@ -855,13 +881,15 @@ dialog:has(.command-panel) { margin-top: min(15vh,110px); max-width: min(94vw,57
 .studio-invitation-card .sub { margin:0 0 14px }
 .studio-invitation-card .button + .button { margin-left:6px }
 .studio-invitation-card [data-invite-feedback] { margin-top:10px }
-.studio-invitation-settings summary { cursor:pointer; font-weight:550; color:var(--ink) }
-.studio-invite-actions { display:flex; flex-wrap:wrap; align-items:end; gap:7px 10px; margin:9px 0 }
+.studio-invite-actions { display:flex; flex-wrap:wrap; align-items:end; gap:7px 10px }
+.studio-invite-actions label { flex: 0 1 11rem }
+.studio-invite-github { margin-block: 12px 0; padding-top: 12px; border-top: 1px solid var(--line) }
 .studio-invite-message { display:grid; justify-items:start; gap:7px; margin:9px 0; max-width:540px }
 .studio-invite-message[hidden] { display:none }
 .studio-invite-message label { width:100% }
 .studio-invite-message textarea { resize:vertical }
-.studio-invitation-settings [data-invite-feedback] { margin:8px 0 }
+[data-invite-manager] [data-invite-feedback] { margin:8px 0 }
+.studio-invite-list-title { margin: 14px 0 6px; font-size: .81rem }
 .github-setup,.github-connection,.github-feed { padding:14px }
 .github-setup { max-width:540px }
 .github-connection { margin-bottom:12px }

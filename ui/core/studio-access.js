@@ -1,4 +1,4 @@
-import { button, esc, options } from './ui.js';
+import { button, disclosure, esc, options } from './ui.js';
 import { confirmStudioPurge, openStudioDirectory, roleNames, selectedStudioLink, studioEndpoint, updateDirectoryStudio } from './studio-directory.js';
 import { teamInvitationsPanel } from './invitations.js';
 
@@ -74,15 +74,18 @@ export function teamPanel() {
       ${member.self || member.role==='creator' ? `<span class="pill">${roleNames[member.role]}</span>` :
         `<select data-team-member="${esc(member.email)}" aria-label="Роль · ${esc(member.guest?member.name || 'Гость':member.email)}">${options(assignable,member.role)}</select>
          ${button('Убрать доступ','',`data-team-action="revoke" data-email="${esc(member.email)}"`,'quiet')}`}</li>`).join('')}</ul>
-    <details class="studio-role-guide"><summary>Что разрешает каждая роль</summary><dl>
+    ${disclosure('Что разрешает каждая роль',`<dl class="studio-role-guide">
       <div><dt>Создатель</dt><dd>Полный доступ, включая удаление и восстановление студии.</dd></div>
       <div><dt>Администратор</dt><dd>Работа с данными, управление людьми, разделами и настройками.</dd></div>
       <div><dt>Участник</dt><dd>Работа с задачами, идеями, проектами и финансами.</dd></div>
       <div><dt>Просмотр</dt><dd>Чтение данных и поиск.</dd></div>
-    </dl></details>
+    </dl>`)}
   </section>
   ${document.documentElement.dataset.hosting==='vercel'?teamInvitationsPanel():''}
-  ${studioAccess.role==='creator'?`<section class="studio-team-section"><h2>Удаление студии</h2><p class="meta">Рабочие данные и доступ участников будут скрыты до восстановления.</p><details class="studio-role-guide"><summary>Удалить студию</summary>${button('Подтвердить удаление','','data-team-action="archive"','danger')}</details></section>`:''}
+  ${studioAccess.role==='creator'?`<section class="studio-team-section">${disclosure('Удалить студию',
+    `<p class="meta">Архивную студию можно восстановить из списка «Все студии».</p>
+    ${button('Перенести в архив','','data-team-action="archive"','danger')}`,
+    {description:'Данные и доступ участников будут скрыты',danger:true})}</section>`:''}
   <p class="studio-team-message" role="status" hidden></p>`;
 }
 

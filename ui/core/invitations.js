@@ -1,4 +1,4 @@
-import { button, esc, options } from './ui.js';
+import { button, disclosure, esc, options } from './ui.js';
 import { currentStudio, roleNames, studioEndpoint } from './studio-directory.js';
 import { studioLinkHash } from './studio-links.js';
 
@@ -28,7 +28,7 @@ async function request(action,fields={},byStudio=false) {
   const path=byStudio && !action ? studioEndpoint('/api/invitations') : '/api/invitations';
   const response=await fetch(path,{cache:'no-store',...(action?{
     method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...fields}),
-  }:{})});
+  }:{})}).catch(()=>{ throw new Error('Нет связи с Yatam. Попробуй ещё раз.'); });
   const body=await response.json().catch(()=>({}));
   if (!response.ok) throw new Error(body.message || 'Не удалось загрузить приглашения.');
   return body;
@@ -104,26 +104,24 @@ export function invitationScreen() {
 }
 
 export function teamInvitationsPanel() {
-  return `<section class="studio-team-section">
-    <details class="studio-invitation-settings" data-invite-manager>
-      <summary>Пригласить в студию</summary>
+  return `<section class="studio-team-section">${disclosure('Пригласить в студию',`
       <div class="studio-invite-actions">
         <label>Роль по ссылке<select data-invite-link-role>${options({member:roles.member,viewer:roles.viewer},'member')}</select></label>
-        ${button('Создать приглашение','','data-invite-create="link"','primary')}
+        ${button('Создать ссылку','','data-invite-create="link"','primary')}
       </div>
       <div class="studio-invite-message" data-invite-output hidden>
         <label>Текст приглашения<textarea rows="5" readonly data-invite-message></textarea></label>
         ${button('Скопировать текст','','data-invite-copy','quiet')}
       </div>
-      <p class="meta" data-invite-feedback role="status" hidden></p>
-      <div class="studio-team-add">
+      <div class="studio-team-add studio-invite-github">
         <label>Ник GitHub<input type="text" data-invite-login maxlength="40" placeholder="@username" autocomplete="off"></label>
         <label>Роль<select data-invite-role>${options(roles,'member')}</select></label>
-        ${button('Пригласить по нику','','data-invite-create="github"','primary')}
+        ${button('Пригласить по нику','','data-invite-create="github"')}
       </div>
+      <p class="meta" data-invite-feedback role="status" hidden></p>
+      <h3 class="studio-invite-list-title">Активные приглашения</h3>
       <ul class="studio-member-list" data-invite-list></ul>
-    </details>
-  </section>`;
+    `,{description:'По одноразовой ссылке или нику GitHub',attributes:'data-invite-manager'})}</section>`;
 }
 
 async function refreshManager(panel) {
