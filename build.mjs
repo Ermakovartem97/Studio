@@ -20,6 +20,8 @@ const migrations=await Promise.all(journal.entries.map(async ({tag})=>({
   tag, statements:(await readFile('drizzle/'+tag+'.sql','utf8')).split('--> statement-breakpoint').map(sql=>sql.trim()).filter(Boolean),
 })));
 const workerFiles=['worker.mjs','studio-server.mjs','studio-http.mjs','ui/core/relation-data.js','ui/core/workspace-scope.js'];
+// Remove stale output from deleted UI modules before copying the current assets.
+await rm(new URL('./dist/public',import.meta.url),{recursive:true,force:true});
 await Promise.all([
   ...workerFiles.map(file=>copyFile(file,'dist/server/'+file)),
   writeFile('dist/server/index.js',`import worker from './worker.mjs';

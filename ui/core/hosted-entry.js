@@ -2,6 +2,7 @@ import { $, esc, main } from './ui.js';
 import { bindGuestInvitation, carryInvitation, renderGuestInvitation } from './invitations.js';
 import { showDeviceEntry } from './guest-devices.js';
 import { authLayout } from './auth-layout.js';
+import { studioLinkHash } from './studio-links.js';
 
 function linkEntry() {
   return `<details class="hosted-link-entry">
@@ -21,9 +22,9 @@ function bindLinkEntry(form) {
     const url=URL.parse(form.elements.link.value.trim());
     const allowed=url && !url.username && !url.password && (url.origin===location.origin ||
       url.origin==='https://studio-ermakov.vercel.app');
-    const hash=allowed && url.hash.match(/^#(invite|device)\/[A-Za-z0-9_-]{43}$/);
-    if (hash) {
-      location.assign((hash[1]==='device'?'/?device=1':'/')+hash[0]);
+    const link=allowed && studioLinkHash(url.hash);
+    if (link) {
+      location.assign((link.type==='device'?'/?device=1':'/')+url.hash);
       return;
     }
     const feedback=form.querySelector('[role="status"]');
@@ -104,7 +105,7 @@ export async function showHostedEntry() {
   if (!access.authenticated) {
     // Pasting a link into an open login tab can change only the URL fragment.
     window.addEventListener('hashchange',()=>{
-      if (/^#(?:invite|device)\/[A-Za-z0-9_-]{43}$/.test(location.hash)) location.reload();
+      if (studioLinkHash(location.hash)) location.reload();
     });
   }
   if (showDeviceEntry(access,()=>carryInvitation(true))) return true;

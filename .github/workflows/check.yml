@@ -18,9 +18,8 @@ jobs:
           package-manager-cache: false
       - name: Проверить синтаксис
         run: git ls-files -z '*.js' '*.mjs' | xargs -0 -n 1 node --check
-      - name: Собрать приложение
+      - name: Собрать приложение и прогнать тесты
         run: |
           npm ci
-          npm run build
-          node --check dist/server/index.js
           npm test
+          node --check dist/server/index.js

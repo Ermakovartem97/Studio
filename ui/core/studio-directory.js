@@ -1,5 +1,6 @@
 import { $, button, dialog, esc } from './ui.js';
 import { inviteInbox, loadInvitationInbox } from './invitations.js';
+import { studioLinkHash } from './studio-links.js';
 
 export const roleNames={creator:'Создатель',admin:'Администратор',member:'Участник',viewer:'Просмотр'};
 export let selectedStudioId='';
@@ -173,10 +174,8 @@ export function bindStudioDirectory() {
     if (form.id!=='studio-join') return;
     event.preventDefault();
     const value=form.elements.invitation.value.trim();
-    let token;
-    try { token=new URL(value,location.origin).hash.match(/^#invite\/([A-Za-z0-9_-]{43})$/)?.[1]; }
-    catch { /* Invalid URL. */ }
-    if (token) location.assign(studioUrl('','invite/'+token));
+    const link=studioLinkHash(URL.parse(value,location.origin)?.hash);
+    if (link?.type==='invite') location.assign(studioUrl('','invite/'+link.token));
     else {
       const error=form.querySelector('[data-join-error]');
       error.hidden=false;

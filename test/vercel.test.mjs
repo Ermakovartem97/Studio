@@ -1,11 +1,22 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { createClient } from '@libsql/client';
 import nodemailer from 'nodemailer';
 import { migrate, workerDatabase } from '../server/vercel-db.mjs';
 import { createVercelHandler } from '../server/vercel-handler.mjs';
+import { studioLinkHash } from '../ui/core/studio-links.js';
 
-test('a configured Gmail sender can deliver a code without Resend',async t=>{
+test('studio link fragments distinguish invitations from device transfers',()=>{
+  const token='a'.repeat(43);
+  assert.deepEqual(studioLinkHash('#invite/'+token),{type:'invite',token});
+  assert.deepEqual(studioLinkHash('#device/'+token),{type:'device',token});
+  for (const hash of ['',undefined,'#invite/'+token+'/', '#device/'+token.slice(1),'#join/'+token]) {
+    assert.equal(studioLinkHash(hash),null);
+  }
+});
+
+test('email sign-in through Gmail lets a new user create a studio without an invitation',async t=>{
   const client=createClient({url:'file::memory:'});
   t.after(()=>client.close());
   await migrate(client);
@@ -15,6 +26,7 @@ test('a configured Gmail sender can deliver a code without Resend',async t=>{
     GITHUB_CLIENT_ID:'test',GITHUB_CLIENT_SECRET:'test',STUDIO_OWNER_GITHUB_ID:'1',
     GMAIL_SMTP_USER:'fixture@gmail.com',GMAIL_SMTP_APP_PASSWORD:'abcd efgh ijkl mnop'};
   const email='recipient@example.test';
+  let code;
   const smtp=t.mock.method(nodemailer,'createTransport',options=>{
     assert.equal(options.host,'smtp.gmail.com');
     assert.equal(options.secure,true);
@@ -23,18 +35,31 @@ test('a configured Gmail sender can deliver a code without Resend',async t=>{
       assert.deepEqual(message.from,{name:'Yatam',address:env.GMAIL_SMTP_USER});
       assert.equal(message.to,email);
       assert.match(message.text,/\b\d{8}\b/);
+      code=message.text.match(/\b\d{8}\b/)[0];
       return {accepted:[email]};
     }};
   });
   const handle=createVercelHandler({env,database:async()=>db});
   assert.equal((await (await handle(new Request(origin+'/api/auth/session'))).json()).emailLogin,true);
-  const response=await handle(new Request(origin+'/api/auth/email',{
-    method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
-    body:JSON.stringify({action:'send',email}),
+  const call=(path,body,{method=body?'PUT':'GET',cookie}={})=>handle(new Request(origin+path,{
+    method,headers:{Origin:origin,'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},
+    body:body?JSON.stringify(body):undefined,
   }));
+  const send=body=>call('/api/auth/email',body,{method:'POST'});
+  const response=await send({action:'send',email});
   assert.equal(response.status,200);
-  assert.match((await response.json()).challenge,/^[A-Za-z0-9_-]{43}$/);
+  const {challenge}=await response.json();
+  assert.match(challenge,/^[A-Za-z0-9_-]{43}$/);
   assert.equal(smtp.mock.callCount(),1);
+  const signedIn=await send({action:'verify',challenge,code});
+  assert.equal(signedIn.status,200);
+  const cookie=signedIn.headers.get('set-cookie').split(';')[0];
+  assert.deepEqual((await (await call('/api/studios',undefined,{cookie})).json()).studios,[]);
+  const id=randomUUID(), name='Моя первая студия';
+  assert.equal((await call('/api/studios',{id,name},{cookie})).status,200);
+  const {studios}=await (await call('/api/studios',undefined,{cookie})).json();
+  assert.ok(studios.some(studio=>studio.id===id && studio.name===name && studio.role==='creator'));
+  assert.equal((await (await call('/api/profile',undefined,{cookie})).json()).github,undefined);
 });
 
 test('GitHub users can create isolated studios, accept invitations and customise their imported profiles',async t=>{

@@ -1,6 +1,7 @@
 import { main } from './ui.js';
 import { selectedStudioId } from './studio-directory.js';
 import { authLayout } from './auth-layout.js';
+import { studioLinkHash } from './studio-links.js';
 
 async function request(body) {
   const response=await fetch('/api/auth/session',{
@@ -58,8 +59,9 @@ export function bindDeviceSettings(root) {
 }
 
 export function showDeviceEntry(access,onAccept) {
-  const token=location.hash.match(/^#device\/([A-Za-z0-9_-]{43})$/)?.[1];
-  if (!token) return false;
+  const link=studioLinkHash(location.hash);
+  if (link?.type!=='device') return false;
+  const {token}=link;
   document.documentElement.classList.add('hosted-login');
   const ready=access.ready && !access.unavailable;
   main.innerHTML=authLayout('Вход на другом устройстве',`

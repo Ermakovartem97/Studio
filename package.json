@@ -1,5 +1,5 @@
 {
-  "name": "studio-workspace",
+  "name": "yatam",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -9,6 +9,7 @@
   "scripts": {
     "build": "node build.mjs",
     "start": "node local.mjs",
+    "pretest": "node build.mjs",
     "test": "node --test"
   },
   "dependencies": {

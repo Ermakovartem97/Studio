@@ -1,4 +1,5 @@
 import { button, esc } from './ui.js';
+import { setupStep } from './setup-step.js';
 
 export function isEmptyStudio(data) {
   return Boolean(data && !data.demo && ['projects','tasks','ideas','services','transactions'].every(key=>!data[key].length)
@@ -12,26 +13,15 @@ export function studioSetupScreen({name,project,projectsEnabled,hosted,home}) {
       <h1>Настрой свою студию</h1>
       <p>Выбери модули для команды, добавь проект и пригласи друга.</p>
     </header>
-    <div class="studio-welcome-grid studio-setup-grid">
-      <article class="studio-entry-card">
-        <div class="studio-entry-mark" aria-hidden="true">▦</div>
-        <h2>Выбрать модули</h2>
-        <p class="sub">Включи то, чем будете пользоваться. Порядок модулей можно поменять перетаскиванием.</p>
-        ${button('Настроить модули','','data-route="profile/modules/setup"','primary')}
-      </article>
-      <article class="studio-entry-card">
-        <div class="studio-entry-mark" aria-hidden="true">＋</div>
-        <h2>${project?'Первый проект создан':'Создать первый проект'}</h2>
-        <p class="sub">${project?esc(project.name):projectsEnabled?'Добавь проект, чтобы собрать его задачи и расходы в одном месте.':'Включи модуль «Проекты» в настройках студии.'}</p>
-        ${project && projectsEnabled ? button('Открыть проект','','data-route="project/'+esc(project.id)+'"') :
-          projectsEnabled ? button('Создать проект','project') : button('Открыть настройки','','data-route="profile/modules/setup"')}
-      </article>
-      <article class="studio-entry-card">
-        <div class="studio-entry-mark studio-entry-mark-link" aria-hidden="true"><i></i><i></i></div>
-        <h2>Пригласить друга</h2>
-        <p class="sub">${hosted?'Выбери роль и скопируй ссылку, чтобы отправить её другу.':'Добавь email друга и выбери его роль в студии.'}</p>
-        ${button('Пригласить друга','','data-route="profile/team/setup"')}
-      </article>
+    <div class="studio-welcome-grid studio-setup-grid" aria-label="Начало работы">
+      ${setupStep('▦','Выбрать модули','Включи то, чем будете пользоваться. Порядок модулей можно поменять перетаскиванием.',
+        button('Настроить модули','','data-route="profile/modules/setup"','primary'),'h2')}
+      ${setupStep('＋',project?'Первый проект создан':'Создать первый проект',
+        project ? project.name : projectsEnabled ? 'Добавь проект, чтобы собрать его задачи и расходы в одном месте.' : 'Включи модуль «Проекты» в настройках студии.',
+        project && projectsEnabled ? button('Открыть проект','','data-route="project/'+esc(project.id)+'"') :
+          projectsEnabled ? button('Создать проект','project') : button('Открыть настройки','','data-route="profile/modules/setup"'),'h2')}
+      ${setupStep('link','Пригласить друга',hosted ? 'Выбери роль и скопируй ссылку, чтобы отправить её другу.' :
+        'Добавь email друга и выбери его роль в студии.',button('Пригласить друга','','data-route="profile/team/setup"'),'h2')}
     </div>
     <div class="studio-setup-footer">${button('Открыть студию','','data-route="'+esc(home)+'"','quiet')}</div>
   </section>`;

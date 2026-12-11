@@ -164,7 +164,6 @@ document.addEventListener('click',async event=>{
   } else if (action==='confirm-clear') {
     if (await persist(state=>{
       Object.assign(state,{projects:[],ideas:[],tasks:[],transactions:[],services:[],models:{},taskColumns:defaultColumns,nextTaskNumber:1,demo:false});
-      if (state.extensions?.tasks) delete state.extensions.tasks.views;
       pruneRecordLinks(state);
     },'Рабочее пространство очищено')) {
       ideaDrafts.clear();
@@ -185,8 +184,6 @@ document.addEventListener('click',async event=>{
       state[collections[kind]] = state[collections[kind]].filter(x=>x.id!==id);
       if (kind==='project') {
         for (const key of ['tasks','services','transactions']) state[key]=state[key].filter(x=>x.project!==id);
-        const taskData=state.extensions?.tasks;
-        if (taskData?.views) taskData.views=taskData.views.filter(view=>view.project!==id && view.settings?.taskFilter!==id);
         delete state.models[id];
       }
       if (kind==='service') {

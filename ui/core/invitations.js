@@ -1,12 +1,15 @@
 import { button, esc, options } from './ui.js';
 import { currentStudio, roleNames, studioEndpoint } from './studio-directory.js';
+import { studioLinkHash } from './studio-links.js';
 
 const pendingKey='studio.invitation';
-const tokenFormat=/^[A-Za-z0-9_-]{43}$/;
 const roles={member:'Участник',viewer:'Просмотр',admin:'Администратор'};
 const expiry=new Intl.DateTimeFormat('ru-RU',{dateStyle:'medium',timeStyle:'short'});
 let inbox=[], inspected=null, inspectError='';
-const tokenInLocation=()=>location.hash.match(/^#invite\/([A-Za-z0-9_-]{43})$/)?.[1];
+const tokenInLocation=()=>{
+  const link=studioLinkHash(location.hash);
+  return link?.type==='invite'?link.token:undefined;
+};
 const hosted=()=>document.documentElement.dataset.hosting==='vercel';
 
 export function carryInvitation(authenticated) {
@@ -15,7 +18,8 @@ export function carryInvitation(authenticated) {
     if (!authenticated && token) sessionStorage.setItem(pendingKey,token);
     if (!authenticated) return;
     const pending=sessionStorage.getItem(pendingKey);
-    if (!location.hash && tokenFormat.test(pending ?? '')) history.replaceState(null,'','#invite/'+pending);
+    const restored='#invite/'+pending;
+    if (!location.hash && studioLinkHash(restored)) history.replaceState(null,'',restored);
     sessionStorage.removeItem(pendingKey);
   } catch { /* The original invitation still works when opened after signing in. */ }
 }
