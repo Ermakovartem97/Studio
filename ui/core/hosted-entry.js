@@ -1,4 +1,4 @@
-import { $, esc, main } from './ui.js';
+import { esc, main } from './ui.js';
 import { bindGuestInvitation, carryInvitation, renderGuestInvitation } from './invitations.js';
 import { showDeviceEntry } from './guest-devices.js';
 import { authLayout } from './auth-layout.js';
@@ -111,8 +111,7 @@ export async function showHostedEntry() {
   if (showDeviceEntry(access,()=>carryInvitation(true))) return true;
   carryInvitation(access.authenticated);
   if (access.authenticated) {
-    $('.top-actions').insertAdjacentHTML('beforeend',`<form action="/api/auth/logout" method="post">
-      <button class="button quiet" type="submit">Выйти</button></form>`);
+    document.querySelectorAll('[data-sign-out]').forEach(form=>{ form.hidden=false; });
     return false;
   }
   const params=new URLSearchParams(location.search);

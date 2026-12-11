@@ -6,6 +6,7 @@ export const roleNames={creator:'Создатель',admin:'Администра
 export let selectedStudioId='';
 let directoryError='';
 let studios=[];
+let studioSwitcherMarkup='';
 const lastStudioKey='studio.last-workspace';
 
 async function requestDirectory(studio) {
@@ -121,12 +122,17 @@ function renderStudioSwitcher() {
   const picker=$('#studio-switcher');
   const active=currentStudio();
   picker.querySelector('.studio-switcher-name').textContent=active?.name || 'Выбрать студию';
+  picker.querySelector('summary').setAttribute('aria-label',active ? 'Сменить студию · '+active.name : 'Сменить студию');
   const groups=[['Мои студии',studios.filter(studio=>studio.role==='creator')],
     ['По приглашению',studios.filter(studio=>studio.role!=='creator')]];
   const inbox=inviteInbox();
-  picker.querySelector('.studio-switcher-list').innerHTML=groups.map(([label,entries])=>entries.length ? `<section>
+  const markup=groups.map(([label,entries])=>entries.length ? `<section>
     <h2>${label}</h2>${studioOptions(entries)}</section>`:'').join('') +
     (inbox?`<section><h2>Новые приглашения</h2>${inbox}<p class="meta" data-invite-feedback role="status" hidden></p></section>`:'');
+  if (markup!==studioSwitcherMarkup) {
+    picker.querySelector('.studio-switcher-list').innerHTML=markup;
+    studioSwitcherMarkup=markup;
+  }
 }
 
 export function bindStudioDirectory() {
@@ -171,6 +177,10 @@ export function bindStudioDirectory() {
   });
   document.addEventListener('submit',event=>{
     const form=event.target;
+    if (form.matches('[data-sign-out]')) {
+      if (!canLeaveStudio()) event.preventDefault();
+      return;
+    }
     if (form.id!=='studio-join') return;
     event.preventDefault();
     const value=form.elements.invitation.value.trim();

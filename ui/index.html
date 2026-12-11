@@ -12,14 +12,19 @@
   <aside class="sidebar">
     <button class="brand" data-route="overview" aria-label="Yatam · Главная"><span class="brand-mark" aria-hidden="true"><i></i><i></i></span><span class="brand-name">Yatam</span></button>
     <details class="studio-switcher" id="studio-switcher">
-      <summary><span class="studio-switcher-name">Выбрать студию</span><span class="studio-switcher-arrow" aria-hidden="true"></span></summary>
+      <summary aria-label="Сменить студию"><span class="studio-switcher-copy"><small>Сменить студию</small><span class="studio-switcher-name">Выбрать студию</span></span><span class="studio-switcher-arrow" aria-hidden="true"></span></summary>
       <div class="studio-switcher-menu"><div class="studio-switcher-list"></div><button type="button" class="studio-switch-create" data-studio-create>＋ Создать студию</button><button type="button" class="studio-switch-create" data-studio-directory>Все студии</button><button type="button" class="studio-switch-create" data-studio-directory="join">Подключиться к студии</button></div>
     </details>
     <button class="button command-trigger" type="button" data-action="command" aria-label="Быстрый поиск" aria-keyshortcuts="Control+k Meta+k"><span class="search-glyph" aria-hidden="true"></span><span class="command-label">Поиск</span><kbd aria-hidden="true">Ctrl K</kbd></button>
     <nav id="nav" aria-label="Рабочее пространство"></nav>
-    <button class="profile-shortcut" id="profile-shortcut" type="button" data-route="profile" aria-label="Личный кабинет">
-      <span class="profile-avatar" aria-hidden="true">Я</span><span class="profile-shortcut-copy"><strong>Личный кабинет</strong><small>Профиль и настройки</small></span>
-    </button>
+    <div class="sidebar-account">
+      <button class="profile-shortcut" id="profile-shortcut" type="button" data-route="profile" aria-label="Личный кабинет">
+        <span class="profile-avatar" aria-hidden="true">Я</span><span class="profile-shortcut-copy"><strong>Личный кабинет</strong><small>Профиль и настройки</small></span>
+      </button>
+      <form class="sidebar-sign-out" action="/api/auth/logout" method="post" data-sign-out hidden>
+        <button class="button quiet" type="submit">Выйти</button>
+      </form>
+    </div>
   </aside>
   <div class="workspace">
     <section class="widget-strip" aria-label="Верхняя полоса виджетов">
@@ -36,6 +41,9 @@
       <div id="crumb"></div>
       <div class="top-actions">
         <button class="button quiet studio-onboarding-profile" type="button" data-route="profile">Личный кабинет</button>
+        <form class="onboarding-sign-out" action="/api/auth/logout" method="post" data-sign-out hidden>
+          <button class="button quiet" type="submit">Выйти</button>
+        </form>
         <span id="save-status" role="status"></span>
         <button id="module-links-shortcut" class="button quiet" type="button" aria-label="Настроить связи модуля" hidden>Связи</button>
         <button class="button primary" type="button" data-action="quick"><span aria-hidden="true">＋</span> Создать</button>
