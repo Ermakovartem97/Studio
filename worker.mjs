@@ -152,13 +152,17 @@ export default {
           new Set(steps.map(step=>step.id)).size!==steps.length);
       })) return json({message:'Проверь подзадачи. Можно добавить до 50 шагов.'},400);
       const prior=await db.prepare('SELECT revision, payload FROM studio_workspaces WHERE studio_id = ?').bind(studioId).first();
-      const previous=prior ? JSON.parse(prior.payload) : {demo:studioId===initialStudioId && env.STUDIO_EMPTY_START!==true};
+      const previous=prior ? JSON.parse(prior.payload) : {
+        projects:[],services:[],tasks:[],ideas:[],transactions:[],models:{},
+        nextTaskNumber:data.nextTaskNumber===undefined ? undefined : 1,
+        demo:studioId===initialStudioId && env.STUDIO_EMPTY_START!==true,
+      };
       if (access.role!=='creator') {
         if (access.role==='member' && memberChangedStructure(previous,data)) return json({message:'Настройки пространства меняет создатель или администратор.'},403);
         if (previous.demo!==data.demo) return json({message:'Очистить всё пространство может только создатель.'},403);
       }
-      // The first demo save includes all sample records. Later saves can also be checked against stored data.
-      const changed=prior ? changedWorkspaceModules(previous,data) : [];
+      // Only the local demo starts with sample records that have never been saved.
+      const changed=!prior && previous.demo ? [] : changedWorkspaceModules(previous,data);
       const scopes=[...new Set([...(scope ?? []),...changed])];
       const unavailable=access.hiddenModules.filter(id=>scopes.includes(id));
       const moduleUnavailable=ids=>json({code:'module_disabled',modules:ids,

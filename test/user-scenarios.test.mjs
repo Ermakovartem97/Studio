@@ -169,6 +169,12 @@ const scenarios=[
     assert.deepEqual(hiddenModules,[]);
     assert.deepEqual((await (await workspace('member')).json()).data.tasks,[task]);
   }],
+  ['Первый проект сохраняется в пустой студии с выключенным модулем задач',async({access,write,workspace})=>{
+    assert.equal((await access({action:'modules',hiddenModules:['tasks']},'admin')).status,200);
+    const data={...empty(),projects:[project],nextTaskNumber:1};
+    assert.equal((await write(data,0,['projects'],'member')).status,200);
+    assert.deepEqual((await (await workspace('member')).json()).data,data);
+  }],
   ['17. Изменить порядок модулей и защититься от устаревшей настройки',async({access})=>{
     assert.equal((await access({action:'modules',moduleOrder:['tasks','ideas','projects']})).status,200);
     const stale=await access({action:'modules',moduleOrder:['projects','tasks'],expected:{hiddenModules:[],moduleOrder:[]}},'admin');
