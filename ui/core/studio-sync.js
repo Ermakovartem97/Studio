@@ -142,7 +142,7 @@ export function bindStudioSync(studioId,{render,refreshRail,renderWidgets}) {
 
   function mark(event) {
     const form=event.target.form;
-    if (editor(form) || form?.id==='personal-profile' && !event.target.closest('#profile-team,#profile-modules')) {
+    if (editor(form)) {
       form.dataset.studioDraft='';
     }
   }
@@ -190,6 +190,10 @@ export function bindStudioSync(studioId,{render,refreshRail,renderWidgets}) {
 }
 
 export function confirmDraftNavigation(event) {
+  if ($('#personal-profile[data-studio-draft]') && !window.confirm('В профиле есть несохранённые изменения. Покинуть страницу?')) {
+    history.replaceState(null,'',event.oldURL);
+    return false;
+  }
   const form=$('#studio-sync-note[data-workspace-conflict]') ?
     [...main.querySelectorAll('form')].find(item=>editor(item) && dirty(item)) : main.querySelector('form[data-studio-paused]');
   if (!dirty(form) || window.confirm('Черновик находится в открытом редакторе. Закрыть редактор?')) return true;

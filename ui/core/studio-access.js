@@ -18,7 +18,8 @@ export async function requestAccess(change) {
     const response=await fetch(studioEndpoint('/api/access'),{cache:'no-store',...(change ? {
       method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(change),
     } : {})});
-    let result=await response.json().catch(()=>({}));
+    let result=await response.json().catch(()=>null);
+    if (!result || (response.ok && !Object.hasOwn(result,'role'))) throw new Error('Не удалось проверить доступ к студии.');
     if (!change && response.status===401 && result.code==='sign_in_required') result={role:null};
     else if (!response.ok) throw new Error(result.message || 'Не удалось проверить доступ к студии.');
     if (change) document.dispatchEvent(new Event('studio-committed'));

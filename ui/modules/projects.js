@@ -1,6 +1,6 @@
 import { data, lookup } from '../core/store.js';
 import { viewState } from '../workspace/state.js';
-import { badge, button, card, dueText, empty, esc, heading, rub } from '../core/ui.js';
+import { badge, button, card, dueText, empty, esc, heading, rub, firstRecord } from '../core/ui.js';
 import { actual, amounts, journalAmount, metrics, monthControl, projectOperations } from './finance.js';
 import { contextFor } from '../core/navigation.js';
 import { isModuleEnabled, projectSections } from '../core/modules.js';
@@ -33,6 +33,8 @@ function projectTitle(id) { return lookup('projects',id)?.name ?? (id ? 'Про�
 function projectOptions() { return Object.fromEntries(data.projects.map(p=>[p.id,p.name])); }
 
 function projectsPage() {
+  if (!data.projects.length) return heading('Проекты','') + firstRecord('Здесь будут проекты студии',
+    'Для начала хватит названия. Репозиторий и сервисы можно подключить из карточки проекта.', 'Создать проект','project');
   const visible = data.projects.filter(p=>!viewState.projectFilter || p.stage===viewState.projectFilter)
     .map(project=>resolvedRecord('projects',project));
   const filters=Object.entries({'':'Все проекты',...stages}).map(([id,label])=>`<button type="button" class="view-tab" aria-pressed="${viewState.projectFilter===id}" data-action="project-filter" data-id="${id}">${label}<span>${id ? data.projects.filter(p=>p.stage===id).length : data.projects.length}</span></button>`).join('');
@@ -41,7 +43,7 @@ function projectsPage() {
     (visible.length ? `<div class="table-scroll project-index"><table><thead><tr><th>Проект</th><th>Статус</th><th>Ответственный</th><th>Следующий шаг</th><th>Срок</th></tr></thead><tbody>
       ${visible.map(project=>`<tr><td><button class="project-row-name" data-route="project/${esc(project.id)}"><span class="tile-icon" aria-hidden="true">${esc(project.name.charAt(0).toUpperCase())}</span><span>${esc(project.name)}${project.description?`<small>${esc(project.description)}</small>`:''}</span></button></td>
       <td>${badge(stages[project.stage],'status '+(project.stage==='live'?'green':'amber'))}</td><td>${esc(project.owner || '—')}</td><td>${esc(project.next || '—')}</td><td>${project.due?dueText(project.due):'—'}</td></tr>`).join('')}
-      </tbody></table></div>` : empty('Проектов с таким статусом пока нет.'));
+      </tbody></table></div>` : empty('Проектов с таким статусом пока нет.') + button('Показать все проекты','project-filter','data-id=""','quiet'));
 }
 
 function mapPage(project) {

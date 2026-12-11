@@ -45,6 +45,11 @@ function button(text, action, extra = '', kind = '') {
 
 function empty(text) { return `<p class="empty">${esc(text)}</p>`; }
 
+export function firstRecord(title,description,label,action) {
+  return `<section class="first-record"><h2>${esc(title)}</h2><p class="sub">${esc(description)}</p>
+    ${button(label,action,'','primary')}</section>`;
+}
+
 function heading(title, description, actions = '', className = '', label = '') {
   return `<section class="page-head ${className}"><div>${label ? `<p class="eyebrow">${esc(label)}</p>` : ''}<h1>${esc(title)}</h1>${description ? `<p class="sub">${esc(description)}</p>` : ''}</div>${actions ? `<div class="actions">${actions}</div>` : ''}</section>`;
 }

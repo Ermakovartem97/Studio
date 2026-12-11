@@ -1,6 +1,6 @@
 import { viewState } from '../workspace/state.js';
 import { data, lookup, persist, saving } from '../core/store.js';
-import { button, dialog, empty, esc, heading } from '../core/ui.js';
+import { button, dialog, empty, esc, heading, firstRecord } from '../core/ui.js';
 import { navigate, render } from '../core/navigation.js';
 import { availableLinkRules, configuredLinkRules, formRecordValues, lockLinkedFields, resolvedRecord, storedRecord } from '../core/relations.js';
 import { recordLinksPanel } from '../core/relation-panel.js';
@@ -11,7 +11,7 @@ const workflow = {new:'Новая',testing:'На проверке',ready:'К з�
 const ideaSections = {new:'Новые',testing:workflow.testing,ready:workflow.ready,later:'Отложенные',converted:'В проектах'};
 
 const canMoveTo = stage => stage!=='converted' && Object.hasOwn(workflow,stage);
-function ideaStage(idea) {
+export function ideaStage(idea) {
   if (data.recordLinks?.some(link=>link.from.module==='ideas' && link.from.id===idea.id &&
     link.to.module==='projects' && storedRecord(link.to.module,link.to.id))) return 'converted';
   return canMoveTo(idea.stage) || idea.stage==='later' ? idea.stage : 'new';
@@ -29,6 +29,8 @@ document.addEventListener('toggle',event=>{
 },true);
 
 function ideasPage(context,{id}) {
+  if (!data.ideas.length) return heading('Банк идей','') + firstRecord('Здесь будут идеи команды',
+    'Начни с названия. Описание, свои поля и план проверки можно добавить позже.', 'Записать идею','idea-create');
   const search=viewState.ideaSearch.trim().toLocaleLowerCase('ru-RU');
   const items=data.ideas.map(idea=>resolvedRecord('ideas',idea))
     .filter(i=>!search || (i.title+' '+ideaSearchText(i)).toLocaleLowerCase('ru-RU').includes(search)).reverse();
@@ -44,7 +46,7 @@ function ideasPage(context,{id}) {
           ${idea.audience || ideaDrafts.has(idea.id) ? `<small>${[idea.audience,ideaDrafts.has(idea.id)?'Черновик':''].filter(Boolean).map(esc).join(' · ')}</small>` : ''}</button>`).join('')}
       </section>`).join('') : empty(search?'По этому запросу ничего не нашлось.':'Здесь появятся ваши идеи.')}
       </section>
-      ${chosen ? ideaCard(chosen,ideaStage(chosen)) : '<section class="card idea-sheet"><p class="empty">Выбери идею из списка или создай новую.</p></section>'}
+      ${chosen ? ideaCard(chosen,ideaStage(chosen)) : '<section class="card idea-sheet"><p class="empty">Попробуй другое название или очисти поиск.</p></section>'}
     </div>`;
 }
 

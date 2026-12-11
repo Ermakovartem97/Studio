@@ -23,7 +23,8 @@ async function request(method, body) {
     method, cache:'no-store',
     ...(body ? {headers:{'Content-Type':'application/json'},body:JSON.stringify(body)} : {}),
   });
-  const result=await response.json().catch(()=>({}));
+  const result=await response.json().catch(()=>null);
+  if (!result || (response.ok && (!Object.hasOwn(result,'profile') || !Number.isSafeInteger(result.revision)))) throw new Error('Не удалось подтвердить данные профиля. Попробуй ещё раз.');
   if (!response.ok) throw new Error(result.message || 'Не удалось открыть личный кабинет.');
   if (method==='GET') githubProfile=result.github;
   profile={...defaults,...result.profile};
@@ -173,6 +174,7 @@ function updateProfilePreview(form) {
     preview.textContent=value[key];
     preview.hidden=!value[key];
   }
+  form.dataset.studioDraft='';
   form.querySelector('.profile-message').textContent='Есть несохранённые изменения';
   form.querySelector('.profile-error').hidden=true;
 }

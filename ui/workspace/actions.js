@@ -25,6 +25,7 @@ function closeBoardPanel(restoreFocus=false) {
 }
 
 function clearTaskFilter(id) {
+  if (!id) viewState.taskSearch='';
   if (!id || id==='owner') viewState.taskOwner='';
   if (!id || id==='project') viewState.taskFilter='';
   if (!id || id==='type') viewState.taskType='';
@@ -75,6 +76,12 @@ document.addEventListener('click',async event=>{
     viewState.taskView=id;
     render();
     main.querySelector('[data-action="task-view"][aria-pressed="true"]')?.focus({preventScroll:true});
+  }
+  else if (action==='task-search-clear') {
+    const input=main.querySelector('[data-filter="taskSearch"]');
+    input.value='';
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    input.focus();
   }
   else if (action==='task-filter-remove' || action==='task-filter-clear') {
     clearTaskFilter(action==='task-filter-remove' ? id : '');

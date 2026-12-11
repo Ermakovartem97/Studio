@@ -46,24 +46,30 @@ function assignTaskNumbers(workspace) {
 
 function recentTasks() {
   const horizon=upcoming(7);
-  const rows = data.tasks.filter(t=>!isDone(t) && t.due && t.due<=horizon).sort((a,b)=>a.due.localeCompare(b.due)).slice(0,5);
-  return rows.length ? `<ul class="list home-list">${rows.map(t => `<li class="list-row">${doneColumn() ? `<button type="button" class="task-toggle" data-action="finish" data-id="${t.id}" aria-label="Завершить задачу ${esc(t.title)}">✓</button>` : ''}<div><button class="row-link" data-action="task" data-id="${t.id}">${esc(t.title)}</button><div class="meta">${esc(projectTitle(t.project))}${t.owner ? ' · '+esc(t.owner) : ''}</div></div>${badge(dueText(t.due),t.due<localToday?'amber':'')}</li>`).join('')}</ul>` : empty('На ближайшие семь дней нет задач со сроком.');
+  const rows = data.tasks.map(task=>resolvedRecord('tasks',task)).filter(t=>!isDone(t) && t.due && t.due<=horizon).sort((a,b)=>a.due.localeCompare(b.due)).slice(0,5);
+  return rows.length ? `<ul class="list home-list">${rows.map(t => `<li class="list-row">${doneColumn() ? `<button type="button" class="task-toggle" data-action="finish" data-id="${esc(t.id)}" aria-label="Завершить задачу ${esc(t.title)}" title="Завершить задачу"></button>` : ''}<div><button class="row-link" data-action="task" data-id="${esc(t.id)}">${esc(t.title)}</button><div class="meta">${esc(projectTitle(t.project))}${t.owner ? ' · '+esc(t.owner) : ''}</div></div>${badge(dueText(t.due),t.due<localToday?'amber':'')}</li>`).join('')}</ul>` : empty('На ближайшие семь дней нет задач со сроком.');
 }
 function tasksPage() {
   return heading('Задачи','',button('＋ Задача','task',`data-project="${esc(viewState.taskFilter)}"`,'primary'))+taskBoard();
 }
 
+function ownerKey(task) {
+  if (task.assigneeId) return 'id:'+task.assigneeId;
+  return task.owner ? 'name:'+task.owner : 'unassigned';
+}
+
 function taskBoard(project) {
   const scoped=taskScope(project);
-  const owners=[...new Set(scoped.map(t=>t.owner || '').filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru'));
+  const owners=new Map();
+  for (const task of scoped) owners.set(ownerKey(task),task);
   const tags=[...new Set(scoped.flatMap(tagsFor))].sort((a,b)=>a.localeCompare(b,'ru'));
   if (viewState.taskTag && !tags.includes(viewState.taskTag)) viewState.taskTag='';
-  if (viewState.taskOwner.startsWith('person:') && !owners.includes(viewState.taskOwner.slice(7))) viewState.taskOwner='';
+  if (!owners.has(viewState.taskOwner)) viewState.taskOwner='';
   const boardProject = lookup('projects',project ?? viewState.taskFilter);
   const boards=data.projects.filter(p=>/^https?:\/\//i.test(p.trackerUrl));
   const boardLinks=(boardProject ? boards.filter(p=>p.id===boardProject.id) : boards).map(p=>`<a class="button" href="${esc(p.trackerUrl)}" target="_blank" rel="noopener noreferrer">Доска · ${esc(p.name)}</a>`).join('');
   const active = [
-    ['owner',viewState.taskOwner==='unassigned' ? 'Без исполнителя' : viewState.taskOwner.slice(7)],
+    ['owner',viewState.taskOwner==='unassigned' ? 'Без исполнителя' : owners.get(viewState.taskOwner)?.owner],
     ['project',project===undefined && viewState.taskFilter ? projectTitle(viewState.taskFilter) : ''],
     ['type',taskTypes[viewState.taskType]],['priority',viewState.taskPriority ? 'Приоритет: '+taskPriorities[viewState.taskPriority] : ''],['tag',viewState.taskTag],
   ].filter(([,label])=>label);
@@ -74,11 +80,8 @@ function taskBoard(project) {
         <label class="task-search"><span class="search-glyph" aria-hidden="true"></span><span class="sr-only">Поиск задач</span><input type="search" data-filter="taskSearch" placeholder="Поиск задач" value="${esc(viewState.taskSearch)}"></label>
         <div class="board-people" role="group" aria-label="Фильтр по исполнителю">
           ${ownerFilterButton('','Все исполнители')}
-          ${owners.map(owner=>{
-            const ids=new Set(scoped.filter(task=>task.owner===owner && task.assigneeId).map(task=>task.assigneeId));
-            return ownerFilterButton('person:'+owner,owner,taskAvatar(owner,ids.size===1?[...ids][0]:''));
-          }).join('')}
-          ${scoped.some(task=>!task.owner) ? ownerFilterButton('unassigned','Без исполнителя',taskAvatar('')) : ''}
+          ${[...owners.entries()].sort(([,a],[,b])=>(a.owner || '').localeCompare(b.owner || '','ru'))
+            .map(([key,task])=>ownerFilterButton(key,task.owner || 'Без исполнителя',taskAvatar(task.owner || '',task.assigneeId))).join('')}
         </div>
         ${boardPopover('filters',`<span class="filter-glyph" aria-hidden="true"></span>Фильтры${active.length ? `<span class="lane-count">${active.length}</span>` : ''}`,
           (project===undefined ? field('Проект','taskProject',viewState.taskFilter,{choices:projectOptions(),placeholder:'Все проекты'}) : '')+
@@ -87,7 +90,7 @@ function taskBoard(project) {
           (tags.length ? field('Метка','taskTag',viewState.taskTag,{choices:Object.fromEntries(tags.map(tag=>[tag,tag])),placeholder:'Все метки'}) : ''))}
         <div class="board-tools">
           <div class="board-view-switch" role="group" aria-label="Вид задач">${[['board','Доска'],['list','Список']].map(([id,label])=>`<button type="button" data-action="task-view" data-id="${id}" aria-pressed="${viewState.taskView===id}">${label}</button>`).join('')}</div>
-          ${boardPopover('view','Вид',[
+          ${boardPopover('view','Настройки карточек',[
             ['hideCompleted','Скрыть завершённые'],['compactCards','Компактные карточки'],
             ['taskCardDescription','Описание'],['taskCardTags','Метки'],['taskCardDue','Срок'],
           ].map(([key,label])=>`<label class="board-completed"><input type="checkbox" data-filter="${key}" ${viewState[key]?'checked':''}> ${label}</label>`).join(''))}
@@ -116,15 +119,29 @@ function taskScope(project) {
 
 function taskResults(scoped,project) {
   if (scoped.some(task=>task.assigneeId)) {
-    taskPeople().then(people=>showTaskAvatars(main,people)).catch(()=>{});
+    taskPeople().then(people=>{
+      showTaskAvatars(main,people);
+      const self=people.find(person=>person.self);
+      if (!self) return;
+      const mine=main.querySelector(`[data-action="task-owner"][data-id="id:${CSS.escape(self.id)}"]`);
+      if (mine && !mine.classList.contains('board-mine')) {
+        mine.classList.add('board-mine');
+        mine.setAttribute('aria-label','Мои задачи');
+        mine.append('Мои задачи');
+        mine.parentElement.firstElementChild.after(mine);
+      }
+    }).catch(()=>{});
   }
   const search = viewState.taskSearch.toLocaleLowerCase('ru-RU').trim();
-  const visible = scoped.filter(task=>(!viewState.taskOwner || (viewState.taskOwner==='unassigned' ? !task.owner : 'person:'+task.owner===viewState.taskOwner)) &&
+  const visible = scoped.filter(task=>(!viewState.taskOwner || ownerKey(task)===viewState.taskOwner) &&
     (!viewState.taskType || taskTypeOf(task)===viewState.taskType) &&
     (!viewState.taskPriority || taskPriorityOf(task)===viewState.taskPriority) &&
     (!viewState.taskTag || tagsFor(task).includes(viewState.taskTag)) &&
     (!viewState.hideCompleted || !isDone(task)) &&
     (!search || [taskKey(task),task.title,task.description,task.owner,...tagsFor(task)].join(' ').toLocaleLowerCase('ru-RU').includes(search)));
+  if (!visible.length && search) {
+    return '<div class="board-no-results" role="status">По запросу ничего не найдено.'+button('Очистить поиск','task-search-clear','','quiet')+'</div>';
+  }
   return viewState.taskView==='list' ? taskTable(visible,project) : taskLanes(visible,project);
 }
 

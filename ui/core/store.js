@@ -37,7 +37,11 @@ async function request(method, body) {
     method, cache:'no-store',
     ...(body ? {headers:{'Content-Type':'application/json'},body:JSON.stringify(body)} : {}),
   }).catch(()=>{ throw new Error('Нет связи со студией. Проверь подключение и повтори сохранение.'); });
-  const result = await response.json().catch(()=>({}));
+  const result = await response.json().catch(()=>null);
+  if (!result || (response.ok && (!Number.isSafeInteger(result.revision) ||
+    (method==='GET' && !result.unchanged && !Object.hasOwn(result,'data'))))) {
+    throw new Error('Не удалось подтвердить состояние студии. Обнови страницу и проверь данные.');
+  }
   if (!response.ok) throw Object.assign(new Error(result.message || 'Не удалось связаться с хранилищем.'),{
     code:result.code, status:response.status,
   });
