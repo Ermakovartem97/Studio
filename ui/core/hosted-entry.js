@@ -2,6 +2,35 @@ import { $, esc, main } from './ui.js';
 import { bindGuestInvitation, carryInvitation, renderGuestInvitation } from './invitations.js';
 import { showDeviceEntry } from './guest-devices.js';
 
+function linkEntry() {
+  return `<details class="hosted-link-entry">
+    <summary>Войти по ссылке</summary>
+    <form class="hosted-email-form" id="link-login">
+      <p class="meta">Вставь приглашение в студию или ссылку с устройства, где ты уже вошёл.</p>
+      <label>Ссылка<input name="link" type="url" autocomplete="off" spellcheck="false" maxlength="512" required></label>
+      <button type="submit" class="button">Открыть ссылку</button>
+      <p class="meta hosted-email-feedback" role="status" hidden></p>
+    </form>
+  </details>`;
+}
+
+function bindLinkEntry(form) {
+  form?.addEventListener('submit',event=>{
+    event.preventDefault();
+    const url=URL.parse(form.elements.link.value.trim());
+    const allowed=url && !url.username && !url.password && (url.origin===location.origin ||
+      url.origin==='https://studio-ermakov.vercel.app');
+    const hash=allowed && url.hash.match(/^#(invite|device)\/[A-Za-z0-9_-]{43}$/);
+    if (hash) {
+      location.assign((hash[1]==='device'?'/?device=1':'/')+hash[0]);
+      return;
+    }
+    const feedback=form.querySelector('[role="status"]');
+    feedback.textContent='Проверь, что скопировал полную ссылку от Yatam.';
+    feedback.hidden=false;
+  });
+}
+
 function emailForm() {
   return `<form class="hosted-email-form" id="email-login">
     <div data-email-address><label>Email<input name="email" type="email" autocomplete="email" maxlength="254" required></label></div>
@@ -85,7 +114,7 @@ export async function showHostedEntry() {
   };
   const message=(Object.hasOwn(messages,login) && messages[login]) ||
     (access.unavailable?'Сервер временно недоступен.':access.ready?
-      (access.emailLogin?'Войди по почте или через GitHub.':'Войди через GitHub, чтобы открыть рабочее пространство.'):
+      (access.emailLogin?'Выбери удобный способ входа.':'Войди через GitHub или по ссылке.'):
       'Владелец ещё настраивает развёртывание.');
   document.documentElement.classList.add('hosted-login');
   const target='/api/auth/login'+(studio?'?studio='+encodeURIComponent(studio):'');
@@ -94,8 +123,9 @@ export async function showHostedEntry() {
     <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
     <h1>${invitation?'Приглашение в студию':'Yatam'}</h1>
     ${invitation || `<p class="sub">${esc(message)}</p>`}
-    ${access.ready && !access.unavailable?`${access.emailLogin?emailForm():''}
+    ${access.ready && !access.unavailable?`${access.emailLogin?emailForm():''}${invitation?'':linkEntry()}
       <a class="button ${access.emailLogin || invitation?'':'primary'}" href="${esc(target)}">Войти через GitHub</a>`:''}</section>`;
+  bindLinkEntry(main.querySelector('#link-login'));
   bindEmailForm(main.querySelector('#email-login'));
   bindGuestInvitation(main.querySelector('#guest-invitation'));
   return true;
