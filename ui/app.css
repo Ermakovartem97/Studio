@@ -825,13 +825,23 @@ dialog:has(.command-panel) { margin-top: min(15vh,110px); max-width: min(94vw,57
 .studio-welcome-owned h2 { margin-bottom:9px }
 .studio-welcome-list { display:grid; gap:4px }
 .studio-welcome-list .studio-switch-item { min-height:36px }
+.studio-setup { margin-top:clamp(6px,2vw,24px) }
+.studio-setup .studio-setup-name { margin-bottom:8px; color:#4e446c; font-weight:650; overflow-wrap:anywhere }
+.studio-setup-grid { grid-template-columns:repeat(3,minmax(0,1fr)) }
+.studio-setup-grid .studio-entry-card { min-height:214px }
+.studio-setup-grid .studio-entry-card .sub { overflow-wrap:anywhere }
+.studio-setup-grid .studio-entry-card .button { margin-top:5px }
+.studio-setup-grid .primary { background:#d8ceff; color:#211a36 }
+.studio-setup-grid .primary:hover { background:#e5ddff }
+.studio-setup-footer { display:flex; justify-content:flex-end; margin-top:12px }
+.profile-setup-back { margin-bottom:10px }
 .profile-github-name { display:flex; justify-content:flex-end; padding: 0 18px 8px }
 @media (max-width:640px) {
   .studio-welcome-grid { grid-template-columns:minmax(0,1fr) }
   .studio-onboarding :is(.topbar,#main) { padding-inline:15px }
 }
 @media(prefers-reduced-motion:no-preference) {
-  .studio-onboarding .studio-welcome { animation:auth-appear .42s ease-out both }
+  :root:not([data-reduce-motion]) :is(.studio-onboarding .studio-welcome,.studio-setup) { animation:auth-appear .42s ease-out both }
 }
 .studio-invitation-card { max-width:540px; padding:22px }
 .studio-invitation-card h1 { margin:0 0 9px }

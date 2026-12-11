@@ -82,14 +82,16 @@ function startPageOptions(modules,selected) {
   return options(pages,selected,'Первый доступный раздел');
 }
 
-export function profilePage(modules,requestedPanel) {
+export function profilePage(modules,requestedPanel,fromSetup) {
   if (!ready) return heading('Личный кабинет','')+`<section class="card profile-unavailable"><p>Не удалось загрузить личный кабинет.</p><button class="button" type="button" id="profile-retry">Повторить</button><p class="profile-error" role="alert" hidden></p></section>`;
   const appearance=appearanceFor(profile);
-  if (requestedPanel==='modules' && canManageStudio()) profilePanel=requestedPanel;
+  if (canManageStudio() && (['modules','team'].includes(requestedPanel) ||
+    fromSetup && ['details','appearance','settings'].includes(requestedPanel))) profilePanel=requestedPanel;
   const activePanel=studioAccess.archived?'team':!canManageStudio() && ['team','modules'].includes(profilePanel)?'details':profilePanel;
   const hidden=panel=>panel===activePanel?'':'hidden';
   const tab=(id,label,icon)=>`<button type="button" class="profile-nav-button" data-profile-panel="${id}" aria-controls="profile-${id}" aria-pressed="${id===activePanel}"><span class="profile-nav-icon ${icon}" aria-hidden="true"></span>${label}</button>`;
   return `<form id="personal-profile" class="profile-screen">
+    ${fromSetup?'<button type="button" class="text-btn profile-setup-back" data-route="setup">← К настройке студии</button>':''}
     <header class="profile-header"><h1>Личный кабинет</h1>${studioAccess.role?`<span class="pill">${roleNames[studioAccess.role]}</span>`:''}</header>
     <div class="profile-layout">
       <nav class="profile-nav" aria-label="Разделы личного кабинета">
@@ -185,8 +187,10 @@ function setPhoto(form,photo) {
 
 function showProfilePanel(form,panel) {
   profilePanel=panel;
-  if (panel==='modules' || location.hash==='#profile/modules') {
-    history.replaceState(null,'',panel==='modules'?'#profile/modules':'#profile');
+  if (location.hash.endsWith('/setup')) {
+    history.replaceState(null,'','#profile/'+panel+'/setup');
+  } else if (['modules','team'].includes(panel) || /^#profile\/(modules|team)$/.test(location.hash)) {
+    history.replaceState(null,'',['modules','team'].includes(panel)?'#profile/'+panel:'#profile');
   }
   if (panel==='settings') {
     const select=form.elements.startPage;

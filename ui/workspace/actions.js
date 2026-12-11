@@ -357,7 +357,7 @@ document.addEventListener('submit',async event=>{
   });
   if (ok) {
     dialog.close();
-    if (kind==='project' && !id) go('project/'+recordId);
+    if (kind==='project' && !id && route().page!=='setup') go('project/'+recordId);
     else {
       if (kind==='service') viewState.selectedService=recordId;
       render();
