@@ -1,4 +1,4 @@
-import worker from '../worker.mjs';
+import worker from './workspace.mjs';
 import { getDatabase } from './vercel-db.mjs';
 import { activeSession, authRoute, issueSession, sessionGitHubProfile } from './vercel-auth.mjs';
 import { emailAuthRoute, emailLoginEnabled } from './vercel-email-auth.mjs';

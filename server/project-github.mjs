@@ -1,4 +1,4 @@
-import { getStudioAccess } from '../studio-server.mjs';
+import { getStudioAccess } from './studio-access.mjs';
 import { githubRepository } from '../ui/core/github-repository.js';
 
 const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store'}});

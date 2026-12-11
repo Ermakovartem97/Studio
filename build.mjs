@@ -8,7 +8,11 @@ const assets=Object.fromEntries(await Promise.all(files.flatMap(entry=>{
   return mime?[readFile(file,'utf8').then(content=>[file==='ui/index.html'?'/':file.slice(2),[mime,content]])]:[];
 })));
 
+// Do not distribute files left behind by renamed or removed modules.
+await Promise.all(['server','public'].map(directory=>
+  rm(new URL('./dist/'+directory,import.meta.url),{recursive:true,force:true})));
 await mkdir('dist/server/ui/core',{recursive:true});
+await mkdir('dist/server/runtime',{recursive:true});
 await mkdir('dist/.openai', { recursive: true });
 try { await copyFile('.openai/hosting.json', 'dist/.openai/hosting.json'); }
 catch (error) {
@@ -19,13 +23,13 @@ const journal=JSON.parse(await readFile('drizzle/meta/_journal.json','utf8'));
 const migrations=await Promise.all(journal.entries.map(async ({tag})=>({
   tag, statements:(await readFile('drizzle/'+tag+'.sql','utf8')).split('--> statement-breakpoint').map(sql=>sql.trim()).filter(Boolean),
 })));
-const workerFiles=['worker.mjs','studio-server.mjs','studio-http.mjs','ui/core/relation-data.js','ui/core/workspace-scope.js'];
-// Remove stale output from deleted UI modules before copying the current assets.
-await rm(new URL('./dist/public',import.meta.url),{recursive:true,force:true});
+const runtimeFiles=['workspace.mjs','studio-access.mjs','studio-profile.mjs','task-comments.mjs','http.mjs'];
+const sharedFiles=['relation-data.js','workspace-scope.js'];
 await Promise.all([
-  ...workerFiles.map(file=>copyFile(file,'dist/server/'+file)),
-  writeFile('dist/server/index.js',`import worker from './worker.mjs';
-export { getStudioAccess } from './studio-server.mjs';
+  ...runtimeFiles.map(file=>copyFile('server/'+file,'dist/server/runtime/'+file)),
+  ...sharedFiles.map(file=>copyFile('ui/core/'+file,'dist/server/ui/core/'+file)),
+  writeFile('dist/server/index.js',`import worker from './runtime/workspace.mjs';
+export { getStudioAccess } from './runtime/studio-access.mjs';
 const assets = ${JSON.stringify(assets)};
 export default { fetch: (request, env) => worker.fetch(request, env, assets) };
 `),
