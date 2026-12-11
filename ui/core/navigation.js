@@ -78,6 +78,7 @@ export function render() {
   const enabled=enabledModules();
   const module=findModule(current.page);
   const profileActive=current.page==='profile';
+  const directory=!profileActive && (['start','invite'].includes(current.page) || !selectedStudioId);
   const linksModule=current.page==='module-settings' && findModule(current.id);
   const active=data && !profileActive ? module ? enabled.includes(module) ? module : undefined : enabled[0] : undefined;
   const mapScroll=$('.service-map')?.scrollLeft || 0;
@@ -86,8 +87,11 @@ export function render() {
   const taskPageScroll=taskResults ? window.scrollY : null;
 
   refreshRail();
+  document.documentElement.classList.toggle('studio-onboarding',directory);
   const title=profileActive ? 'Личный кабинет' : linksModule?.title || active?.routeTitle?.(current) || module?.title || active?.title || 'Пространство';
-  $('#crumb').innerHTML=`<span class="crumb-root">${esc(studioAccess.name || currentStudio()?.name || 'Студия')}</span><span class="crumb-separator" aria-hidden="true">/</span><strong>${esc(title)}</strong>`;
+  $('#crumb').innerHTML=directory?`<button class="studio-onboarding-brand" type="button" data-studio-directory>
+    <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>Yatam</button>`:
+    `<span class="crumb-root">${esc(studioAccess.name || currentStudio()?.name || 'Студия')}</span><span class="crumb-separator" aria-hidden="true">/</span><strong>${esc(title)}</strong>`;
   main.innerHTML=current.page==='invite' ? invitationScreen()
     : profileActive ? profilePage(enabled,current.id)
     : !selectedStudioId || current.page==='start' ? studioStartScreen()

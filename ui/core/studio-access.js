@@ -44,7 +44,7 @@ export async function loadStudioAccess() {
 }
 
 export function lockStudioForm(form) {
-  if (canWork() || !form || ['personal-profile','studio-join'].includes(form.id)) return;
+  if (canWork() || !form || form.matches('#personal-profile,#studio-join,[data-studio-create-form]')) return;
   for (const control of form.querySelectorAll('input,textarea,select,button[type="submit"]')) {
     if (control.closest('#profile-team')) continue;
     if (control.matches('textarea,input:not([type=checkbox],[type=radio],[type=file],[type=color])')) control.readOnly=true;

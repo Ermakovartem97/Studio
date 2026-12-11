@@ -82,22 +82,37 @@ export function studioStartScreen() {
   const inbox=inviteInbox();
   const hosted=document.documentElement.dataset.hosting==='vercel';
   const guest=document.documentElement.hasAttribute('data-guest-session');
+  const hasStudios=owned.length || invited.length;
   return `<section class="studio-welcome">
-    <header class="page-head"><div><h1>Твои студии</h1><p class="sub">${guest?'Открой доступную студию или прими новое приглашение.':'Создай пространство для своей команды или открой студию по приглашению.'}</p></div></header>
-    <div class="studio-welcome-grid">
-      ${guest?'':`<article class="card"><h2>Создать свою студию</h2><p class="sub">Пустое пространство, где ты сможешь добавить свою команду и настроить модули.</p>
-        ${button('Создать студию','','data-studio-create','primary')}</article>`}
-      <article class="card"><h2>Подключиться к студии</h2>
-        ${invited.length || inbox ? `<div class="studio-welcome-list" aria-label="По приглашению">${inbox}${studioOptions(invited)}</div>` :
-          `<p class="sub">Приглашения появятся здесь. Попроси создателя дать доступ на твой email${hosted?' или прислать ссылку':''}.</p>
-          ${button('Проверить приглашения','','data-studio-check','quiet')}`}
-        ${hosted?`<form id="studio-join" class="studio-join"><label>Ссылка-приглашение<input id="studio-invite-link" name="invitation" type="text" inputmode="url" autocomplete="off" spellcheck="false" maxlength="512" required placeholder="Вставь ссылку от создателя"></label>
-          <button type="submit" class="button">Открыть приглашение</button><p class="meta" data-join-error role="status" hidden></p></form>`:''}
-        <p class="meta" data-invite-feedback role="status" hidden></p>
+    <header class="studio-welcome-hero">
+      <h1>${hasStudios?'Твои студии':'Добро пожаловать в Yatam'}</h1>
+      <p>${guest?'Открой свою командную студию или прими ещё одно приглашение.':
+        'Создай рабочее пространство для команды или открой студию, в которую тебя пригласили.'}</p>
+    </header>
+    <div class="studio-welcome-grid${guest?' studio-welcome-guest':''}">
+      ${guest?'':`<article class="studio-entry-card">
+        <div class="studio-entry-mark" aria-hidden="true">＋</div>
+        <h2>Создать свою студию</h2><p class="sub">Начни с названия. Команду и модули можно настроить позже.</p>
+        <form id="studio-create-inline" class="studio-entry-form" data-studio-create-form>
+          <label>Название студии<input name="name" required maxlength="80" placeholder="Например, Север" autocomplete="off"></label>
+          <p class="auth-notice" data-create-error role="alert" hidden></p>
+          <button type="submit" class="button primary">Создать студию</button>
+        </form></article>`}
+      <article class="studio-entry-card">
+        <div class="studio-entry-mark studio-entry-mark-link" aria-hidden="true"><i></i><i></i></div>
+        <h2>Присоединиться к студии</h2>
+        ${hosted?`<p class="sub">Вставь ссылку от команды, чтобы открыть приглашение.</p>
+          <form id="studio-join" class="studio-entry-form"><label>Ссылка-приглашение<input id="studio-invite-link" name="invitation" type="url" autocomplete="off" spellcheck="false" maxlength="512" required placeholder="https://…"></label>
+          <p class="auth-notice" data-join-error role="alert" hidden></p><button type="submit" class="button">Открыть приглашение</button></form>`:
+          '<p class="sub">Попроси создателя студии дать доступ на твой email.</p>'}
+        ${hosted?'':button('Проверить приглашения','','data-studio-check','quiet')}
       </article>
     </div>
-    ${owned.length?`<section class="card studio-welcome-owned"><h2>Мои студии</h2><div class="studio-welcome-list">${studioOptions(owned)}</div></section>`:''}
-    ${archived.length?`<section class="card studio-welcome-owned"><h2>Удалённые студии</h2><div class="studio-welcome-list">${studioOptions(archived)}</div></section>`:''}
+    ${inbox?`<section class="studio-welcome-owned"><h2>Новые приглашения</h2><div class="studio-welcome-list">${inbox}</div>
+      <p class="auth-notice" data-invite-feedback role="status" hidden></p></section>`:''}
+    ${owned.length?`<section class="studio-welcome-owned"><h2>Мои студии</h2><div class="studio-welcome-list">${studioOptions(owned)}</div></section>`:''}
+    ${invited.length?`<section class="studio-welcome-owned"><h2>Студии команды</h2><div class="studio-welcome-list">${studioOptions(invited)}</div></section>`:''}
+    ${archived.length?`<section class="studio-welcome-owned"><h2>Удалённые студии</h2><div class="studio-welcome-list">${studioOptions(archived)}</div></section>`:''}
   </section>`;
 }
 
@@ -147,9 +162,9 @@ export function bindStudioDirectory() {
     if (!picker.contains(event.target)) picker.open=false;
     if (!event.target.closest('[data-studio-create]') || dialog.open || !canLeaveStudio()) return;
     picker.open=false;
-    dialog.innerHTML=`<form id="studio-create" class="dialog-inner" data-id="${crypto.randomUUID()}">
+    dialog.innerHTML=`<form id="studio-create" class="dialog-inner" data-studio-create-form>
       <h2 id="dialog-title">Новая студия</h2><label>Название<input name="name" required maxlength="80" placeholder="Например, Север" autocomplete="off"></label>
-      <p class="dialog-error" role="alert" hidden></p><div class="dialog-actions"><div></div><div class="actions">${button('Отмена','close')}<button class="button primary" type="submit">Создать студию</button></div></div></form>`;
+      <p class="dialog-error" data-create-error role="alert" hidden></p><div class="dialog-actions"><div></div><div class="actions">${button('Отмена','close')}<button class="button primary" type="submit">Создать студию</button></div></div></form>`;
     dialog.showModal();
     dialog.querySelector('[name="name"]').focus();
   });
@@ -168,15 +183,18 @@ export function bindStudioDirectory() {
       error.textContent='Вставь полную пригласительную ссылку.';
     }
   });
-  dialog.addEventListener('submit',async event=>{
+  document.addEventListener('submit',async event=>{
     const form=event.target;
-    if (form.id!=='studio-create') return;
+    if (!form.matches('[data-studio-create-form]')) return;
     event.preventDefault();
     const submit=form.querySelector('button[type="submit"]');
     if (submit.disabled) return;
-    const errorField=form.querySelector('.dialog-error');
+    const errorField=form.querySelector('[data-create-error]');
     errorField.hidden=true;
     submit.disabled=true;
+    const label=submit.textContent;
+    submit.textContent='Создаю студию…';
+    form.dataset.id ||= crypto.randomUUID();
     try {
       const {studio}=await requestDirectory({id:form.dataset.id,name:form.elements.name.value});
       location.assign(studioUrl(studio.id));
@@ -184,6 +202,7 @@ export function bindStudioDirectory() {
       errorField.textContent=error.message;
       errorField.hidden=false;
       submit.disabled=false;
+      submit.textContent=label;
     }
   });
 }

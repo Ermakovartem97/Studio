@@ -791,19 +791,48 @@ dialog:has(.command-panel) { margin-top: min(15vh,110px); max-width: min(94vw,57
 .profile-device-output { display:grid; justify-items:start; gap:7px; width:100%; max-width:480px }
 .profile-device-output[hidden] { display:none }
 .profile-device-output label { width:100% }
-.studio-welcome { width: min(100%,800px); margin: clamp(12px,4vw,48px) auto }
-.studio-welcome-grid { display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:14px }
-.studio-welcome-grid .card,.studio-welcome-owned { padding:18px }
-.studio-welcome-grid h2,.studio-welcome-owned h2 { margin:0 0 8px; font-size:1rem }
-.studio-welcome-grid .sub { margin:0 0 14px }
-.studio-welcome-owned { margin-top:14px }
+.studio-onboarding-profile { display:none }
+.studio-onboarding :is(.sidebar,.widget-strip) { display:none }
+.studio-onboarding .workspace { min-height:100dvh; margin:0; border:0; border-radius:0; background:radial-gradient(ellipse at 30% 20%,#252238 0%,#181920 55%,#16171c 100%) }
+.studio-onboarding .topbar { position:relative; top:auto; max-width:1008px; margin:auto; padding:13px 24px; border:0; background:transparent }
+.studio-onboarding .studio-onboarding-profile { display:inline-flex }
+.studio-onboarding .top-actions :is([data-action=quick],#module-links-shortcut,#save-status) { display:none }
+.studio-onboarding-brand { display:flex; align-items:center; gap:9px; padding:0; border:0; background:none; color:#f7f4ff; font-size:1rem; font-weight:690 }
+.studio-onboarding #main { max-width:1008px; padding:14px 24px 44px }
+.studio-welcome { width:min(100%,960px); margin:0 auto }
+.studio-welcome-hero { position:relative; isolation:isolate; overflow:hidden; padding:clamp(24px,5vw,47px); border:1px solid #e8deff; border-radius:18px; background:radial-gradient(ellipse at 96% 105%,#edbbf4,transparent 58%),linear-gradient(115deg,#ede9ff,#c5beff 72%,#d1c5ff); color:#26213d }
+.studio-welcome-hero::after { content:""; position:absolute; z-index:-1; inset:0 0 0 60%; opacity:.38; mask-image:linear-gradient(90deg,transparent,#000); background:repeating-linear-gradient(90deg,#897bbf55 0 1px,transparent 1px 28px),repeating-linear-gradient(0deg,#897bbf55 0 1px,transparent 1px 28px) }
+.studio-welcome-hero h1 { margin:0 0 9px; font-size:clamp(1.95rem,5vw,3.55rem); line-height:1.04; letter-spacing:-.055em }
+.studio-welcome-hero p { margin:0; color:#4e446c; font-size:.94rem; line-height:1.5 }
+.studio-welcome-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:12px }
+.studio-welcome-guest { grid-template-columns:minmax(0,1fr) }
+.studio-entry-card,.studio-welcome-owned,.studio-onboarding .studio-invitation-card { padding:clamp(18px,3vw,26px); border:1px solid #474259; border-radius:14px; background:#1f2028 }
+.studio-entry-card { display:grid; grid-template-rows:auto auto 1fr auto; gap:8px; align-items:start; min-width:0 }
+.studio-entry-mark { display:grid; place-items:center; width:34px; height:34px; margin-bottom:4px; border:1px solid #77709e; border-radius:9px; background:#38324c; color:#e4d9ff; font-size:1.19rem; line-height:1 }
+.studio-entry-mark-link { position:relative }
+.studio-entry-mark-link i { position:absolute; width:11px; height:7px; border:1.5px solid currentColor; border-radius:5px; transform:rotate(-30deg) translateX(-3px) }
+.studio-entry-mark-link i+i { transform:rotate(-30deg) translateX(3px) }
+.studio-entry-card h2,.studio-welcome-owned h2 { margin:0; color:#f7f4ff; font-size:1rem; font-weight:640 }
+.studio-entry-card .sub { margin:0; color:#bab6cd; font-size:.86rem }
+.studio-entry-form { display:grid; gap:8px; margin-top:9px; min-width:0 }
+.studio-entry-form label { color:#ddd6ed; font-size:.81rem }
+.studio-entry-form input { width:100%; min-width:0; min-height:42px; border-color:#514b65; background:#191920; color:#fbf9ff }
+.studio-entry-form input:focus { border-color:#b9a2ff; box-shadow:0 0 0 2px #b19cf530 }
+.studio-entry-card .button { min-height:40px; justify-content:center }
+.studio-entry-form .primary { background:#d8ceff; color:#211a36 }
+.studio-entry-form .primary:hover { background:#e5ddff }
+.studio-welcome-owned { margin-top:12px }
+.studio-welcome-owned h2 { margin-bottom:9px }
 .studio-welcome-list { display:grid; gap:4px }
-.studio-join { display:grid; justify-items:start; gap:8px; margin-top:12px; padding-top:12px; border-top:1px solid var(--line) }
-.studio-join label { width:100% }
-.studio-join [data-join-error] { margin:0 }
 .studio-welcome-list .studio-switch-item { min-height:36px }
 .profile-github-name { display:flex; justify-content:flex-end; padding: 0 18px 8px }
-@media (max-width:640px) { .studio-welcome-grid { grid-template-columns:1fr } }
+@media (max-width:640px) {
+  .studio-welcome-grid { grid-template-columns:minmax(0,1fr) }
+  .studio-onboarding :is(.topbar,#main) { padding-inline:15px }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .studio-onboarding .studio-welcome { animation:auth-appear .42s ease-out both }
+}
 .studio-invitation-card { max-width:540px; padding:22px }
 .studio-invitation-card h1 { margin:0 0 9px }
 .studio-invitation-card .sub { margin:0 0 14px }
