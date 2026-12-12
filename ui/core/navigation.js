@@ -1,3 +1,4 @@
+import { loadConnections } from './connections.js';
 import { data, persist } from './store.js';
 import { $, badge, button, card, empty, esc, heading, main } from './ui.js';
 import { enabledModules, findModule, projectSections } from './modules.js';
@@ -119,6 +120,8 @@ export function render() {
     : heading('Рабочее пространство','В этой студии пока нет включённых модулей.',
       canManageStudio()?'<button type="button" class="button" data-route="profile/modules">Настроить модули</button>':'');
 
+  const connections=main.querySelector('#profile-connections:not([hidden])');
+  if (connections) void loadConnections(connections);
   if (data && !profileActive && !setup) for (const item of enabled) item.afterRender?.(main,current);
   main.querySelectorAll('form').forEach(lockStudioForm);
   if (current.page==='start' && current.id==='join') $('#studio-invite-link')?.focus();

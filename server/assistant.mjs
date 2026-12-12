@@ -1,22 +1,20 @@
+import { savedKey } from './personal-connections.mjs';
 import { json } from './http.mjs';
 import { studioWriteAllowed, studioWriteParams } from './studio-access.mjs';
-import { connections, endpoints, visibleAgents } from './agents.mjs';
+import { connections, visibleAgents } from './agents.mjs';
+
+import { providers, validKey, authHeaders } from './providers.mjs';
 
 export async function generate(network,config,persona,prompt) {
-  const url=endpoints.get(config.provider);
-  if (!url) return null;
+  const base=providers.get(config.provider);
+  if (!base) return null;
   const claude=config.provider==='Claude';
-  const headers={'Content-Type':'application/json'};
+  const url=base+(claude?'/messages':'/chat/completions');
+  const headers={'Content-Type':'application/json',...authHeaders(config.provider,config.key)};
   const messages=[{role:'user',content:prompt}];
   const body={model:config.model,messages,[config.provider==='OpenAI'?'max_completion_tokens':'max_tokens']:900};
-  if (claude) {
-    headers['x-api-key']=config.key;
-    headers['anthropic-version']='2023-06-01';
-    if (persona) body.system=persona;
-  } else {
-    headers.Authorization='Bearer '+config.key;
-    if (persona) messages.unshift({role:'system',content:persona});
-  }
+  if (claude && persona) body.system=persona;
+  else if (persona) messages.unshift({role:'system',content:persona});
   try {
     const response=await network(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(25000),
       headers,body:JSON.stringify(body)});
@@ -30,15 +28,12 @@ export async function generate(network,config,persona,prompt) {
   return null;
 }
 
-export async function assistant(request,env,access,email,initialCreator) {
+export async function assistant(request,env,access,email,initialCreator,userId) {
   if (access.role==='viewer' || access.hiddenModules.includes('tasks')) return json({message:'Нет доступа к помощнику.'},403);
   const input=request.method==='GET'?{}:await request.json().catch(()=>null);
   const agent=input?.agent ? (await visibleAgents(env.DB,access,email,String(input.agent)))[0] : null;
   if (input?.agent && (!agent?.enabled || agent.revision!==input.revision)) return json({message:'Агент изменился или недоступен. Обнови список.'},409);
-  if (agent?.personal && (typeof input.key!=='string' || !/^[!-~]{1,2048}$/.test(input.key))) {
-    return json({message:'Введи свой API-ключ выбранного провайдера.'},400);
-  }
-  if (!agent?.personal && input?.key) return json({message:'Личный ключ не используется для подключений студии.'},400);
+  if (!agent?.personal && (input?.key || input?.credential)) return json({message:'Личный ключ не используется для подключений студии.'},400);
   const config=agent?.personal ? {provider:agent.connection,model:agent.personalModel,key:input.key} :
     connections(env,access.id).find(c=>c.alias===(agent?.connection ?? 'default'));
   if (!config) return json({message:'Подключение для этой студии ещё не настроено.'},503);
@@ -47,6 +42,11 @@ export async function assistant(request,env,access,email,initialCreator) {
     return json({message:'Введи запрос до 6000 символов.'},400);
   }
   if (input.model!==config.model || input.provider!==config.provider) return json({message:'Подключение изменилось. Открой помощника заново.'},409);
+  if (agent?.personal && input.credential) {
+    config.key=await savedKey(env,userId,agent.connection,input.credential);
+    if (!config.key) return json({message:'Перепроверь подключение в профиле и открой помощника заново.'},409);
+  }
+  if (!validKey(config.key)) return json({message:'Введи свой API-ключ выбранного провайдера.'},400);
   const hour=Math.floor(Date.now()/3600000);
   const quota=await env.DB.prepare(`INSERT INTO studio_ai_usage (studio_id,hour,requests)
     SELECT ?,?,1 WHERE ${studioWriteAllowed}

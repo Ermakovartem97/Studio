@@ -1,13 +1,7 @@
 import { json } from './http.mjs';
 import { studioManagers, studioPersonId, studioTaskAssignees, studioWriteAllowed, studioWriteParams } from './studio-access.mjs';
 
-export const endpoints=new Map([
-  ['OpenRouter','https://openrouter.ai/api/v1/chat/completions'],
-  ['OpenAI','https://api.openai.com/v1/chat/completions'],
-  ['Claude','https://api.anthropic.com/v1/messages'],
-  ['Z.ai','https://api.z.ai/api/paas/v4/chat/completions'],
-  ['Kimi','https://api.moonshot.ai/v1/chat/completions'],
-]);
+import { providers, validModel } from './providers.mjs';
 
 export function connections(env,id) {
   try {
@@ -15,7 +9,7 @@ export function connections(env,id) {
     const legacy=JSON.parse(env.OPENROUTER_STUDIOS || '{}')?.[id];
     const list=configured ?? (legacy ? {default:{...legacy,provider:'OpenRouter'}} : {});
     return Object.entries(list).filter(([alias,c])=>/^[a-zA-Z0-9_-]{1,32}$/.test(alias) &&
-      endpoints.has(c?.provider) && typeof c.key==='string' && c.key.trim() &&
+      providers.has(c?.provider) && typeof c.key==='string' && c.key.trim() &&
       typeof c.model==='string' && c.model.trim()).map(([alias,c])=>({alias,provider:c.provider,model:c.model,key:c.key}));
   } catch { return []; }
 }
@@ -43,8 +37,9 @@ export async function agents(request,env,access,email,initialCreator,userId) {
   const db=env.DB;
   const list=connections(env,access.id);
   if (request.method==='GET') {
-    return json({self:await studioPersonId(access.id,email),canSchedule:access.role==='creator' && Boolean(env.cronReady),
-      agents:await visibleAgents(db,access,email),providers:[...endpoints.keys()],
+    const credentials=env.AI_VAULT_KEY ? (await db.prepare('SELECT provider,revision FROM personal_connections WHERE user_id=?').bind(userId).all()).results : [];
+    return json({credentials,self:await studioPersonId(access.id,email),canSchedule:access.role==='creator' && Boolean(env.cronReady),
+      agents:await visibleAgents(db,access,email),providers:[...providers.keys()],
       connections:list.map(({alias,model,provider})=>({alias,model,provider}))});
   }
   const input=await request.json().catch(()=>null);
@@ -67,8 +62,7 @@ export async function agents(request,env,access,email,initialCreator,userId) {
   if (input.remove===true && revision) {
     result=await db.prepare('DELETE FROM studio_agents WHERE '+match).bind(access.id,id,revision,owner,...allowed).run();
   } else {
-    const validConnection=personal ? endpoints.has(connection) && typeof personalModel==='string' &&
-      /^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,159}$/.test(personalModel) :
+    const validConnection=personal ? providers.has(connection) && validModel(personalModel) :
       typeof connection==='string' && /^[a-zA-Z0-9_-]{1,32}$/.test(connection) &&
       (!enabled || list.some(c=>c.alias===connection));
     if (typeof name!=='string' || !name.trim() || name.length>48 ||

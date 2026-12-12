@@ -3,6 +3,7 @@ import { button, disclosure, options } from './ui.js';
 
 // Deliberately never persist API keys in browser storage, user profiles or exports.
 const tabKeys=new Map();
+document.addEventListener('connections-changed',()=>tabKeys.clear());
 window.addEventListener('pagehide',()=>tabKeys.clear());
 
 export function assistantPanel(extra='',task=false) {
@@ -52,10 +53,10 @@ export function bindAssistant(assistant,otherControls=[],form=null) {
   key.onkeydown=event=>{ if (event.key==='Enter') event.preventDefault(); };
   const remember=own.querySelector('[data-remember]');
   const forget=own.querySelector('[data-forget]');
-  let selected,connection,keyId,busy=false;
+  let selected,connection,keyId,credential,busy=false;
   function showKey() {
     const saved=tabKeys.has(keyId);
-    own.hidden=!selected?.personal;
+    own.hidden=!selected?.personal || Boolean(credential);
     own.querySelector('[data-key-field]').hidden=saved;
     remember.parentElement.hidden=saved;
     forget.hidden=!saved;
@@ -71,7 +72,7 @@ export function bindAssistant(assistant,otherControls=[],form=null) {
     agentSelect.disabled=true;
     model.textContent='Проверяем подключения…';
     try {
-      const {agents,connections,self}=await aiRequest('agents');
+      const {agents,connections,self,credentials=[]}=await aiRequest('agents');
       const available=agents.filter(a=>a.enabled);
       const defaultAvailable=connections.some(c=>c.alias==='default');
       const entries=available.map(a=>[a.id,a.name+' · '+(a.personal?(a.editable?'Мой':'Поделились'):'Студия')]);
@@ -80,6 +81,7 @@ export function bindAssistant(assistant,otherControls=[],form=null) {
       function choose() {
         selected=available.find(a=>a.id===agentSelect.value);
         connection=selected?.personal?{provider:selected.connection,model:selected.personalModel}:connections.find(c=>c.alias===(selected?.connection || 'default'));
+        credential=selected?.personal?credentials.find(c=>c.provider===connection.provider)?.revision:undefined;
         keyId=self+':'+connection?.provider;
         showKey();
         instructions.textContent=selected?.persona || '';
@@ -87,7 +89,7 @@ export function bindAssistant(assistant,otherControls=[],form=null) {
         const report=panel.querySelector('[data-report]');
         report.hidden=!selected?.report;
         report.textContent=selected?.report ? 'Сводка · '+selected.lastDay+'\n'+selected.report : '';
-        model.textContent=connection?connection.provider+' · '+connection.model:'Добавь личного агента в профиле → «Мои агенты» или обратись к создателю студии.';
+        model.textContent=connection?connection.provider+' · '+connection.model+(credential?' · Личный ключ сохранён':''):'Добавь личного агента в профиле → «Мои агенты» или обратись к создателю студии.';
         send.disabled=!connection;
       }
       agentSelect.onchange=choose;
@@ -100,8 +102,8 @@ export function bindAssistant(assistant,otherControls=[],form=null) {
   send.onclick=async()=>{
     if (!connection || busy) return;
     if (!prompt.value.trim()) return prompt.focus();
-    const token=selected?.personal ? tabKeys.get(keyId) || key.value.trim() : undefined;
-    if (selected?.personal && !token) { key.focus(); return; }
+    const token=selected?.personal && !credential ? tabKeys.get(keyId) || key.value.trim() : undefined;
+    if (selected?.personal && !credential && !token) { key.focus(); return; }
     const keep=remember.checked;
     key.value='';
     busy=true;
@@ -112,7 +114,7 @@ export function bindAssistant(assistant,otherControls=[],form=null) {
     const name=selected?.name || 'Помощник студии';
     try {
       const result=await aiRequest('assistant',{model:connection.model,provider:connection.provider,
-        agent:selected?.id,revision:selected?.revision,prompt:prompt.value,key:token});
+        agent:selected?.id,revision:selected?.revision,prompt:prompt.value,key:token,credential});
       if (token && keep && panel.isConnected) { tabKeys.set(keyId,token); showKey(); }
       answer.textContent=name+'\n'+result.answer;
       if (copy) copy.hidden=false;

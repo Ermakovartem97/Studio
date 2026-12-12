@@ -532,3 +532,67 @@ test('Z.ai и Kimi используют фиксированные адреса,
   }
   assert.deepEqual(calls,['https://api.z.ai/api/paas/v4/chat/completions','https://api.moonshot.ai/v1/chat/completions']);
 });
+
+test('Подключения аккаунта шифруются, доступны после смены сессии и не передаются коллегам',async t=>{
+  const key='test-only-credential',provider='Kimi',model='test-model';
+  const config={...env,AI_VAULT_KEY:'ab'.repeat(32)};
+  const calls=[];
+  const network=async(url,request)=>{
+    assert.equal(request.redirect,'error');
+    if (request.headers.Authorization==='Bearer rejected') return new Response('private failure',{status:401});
+    calls.push(request.headers.Authorization);
+    if (url.endsWith('/models')) return Response.json({data:[{id:model},{id:model},{id:'invalid model'},{id:'text-embedding-3-small'}]});
+    return Response.json({choices:[{message:{content:'ok'}}]});
+  };
+  const {call,db}=await setup(t,{env:config,network});
+  const path='/api/profile?view=connections',agents='/api/workspace?studio=main&view=agents';
+  const view=async who=>(await (await call(path,who)).json()).saved;
+  const save={action:'save',revision:null,provider,key};
+  assert.equal((await call(path,'none',save)).status,401);
+  assert.ok((await call(path,'member',save)).ok);
+  assert.equal((await call(path,'member',save)).status,409);
+  const [stored]=await view('member');
+  assert.deepEqual(stored.models,[model]);
+  assert.ok(!JSON.stringify(stored).includes(key));
+  const row=await db.prepare('SELECT * FROM personal_connections').first();
+  assert.ok(!JSON.stringify(row).includes(key));
+  assert.deepEqual(await view('owner'),[]);
+  const revision=stored.revision;
+  assert.equal((await call(path,'owner',{action:'remove',provider,revision})).status,409);
+  assert.equal((await call(path,'member',{...save,revision,key:'rejected'})).status,422);
+  assert.equal((await view('member'))[0].revision,revision);
+  const profile={revision:0,personal:true,name:'Тест',connection:provider,personalModel:model,shareTeam:true,
+    persona:'Проверяй',enabled:true,managersOnly:false};
+  assert.ok((await call(agents,'member',profile)).ok);
+  const catalog=await (await call(agents,'owner')).json();
+  assert.deepEqual(catalog.credentials,[]);
+  const input={agent:catalog.agents[0].id,revision:1,provider,model,prompt:'план',credential:revision};
+  const run=agents.replace('agents','assistant');
+  assert.equal((await call(run,'owner',input)).status,409);
+  const cookie=(await issueSession(db,new Request(origin),'member@example.test','email:member')).split(';')[0];
+  assert.ok((await call(run,'none',input,'PUT',{Cookie:cookie})).ok);
+  assert.equal(calls.at(-1),'Bearer '+key);
+  assert.ok((await call(path,'member',{action:'refresh',provider,revision})).ok);
+  assert.equal((await call(run,'member',input)).status,409);
+  const refreshed=(await view('member'))[0];
+  assert.ok((await call(path,'member',{...save,revision:refreshed.revision,key:'test-replacement'})).ok);
+  const latest=(await view('member'))[0].revision;
+  assert.ok((await call(run,'member',{...input,credential:latest})).ok);
+  assert.equal(calls.at(-1),'Bearer test-replacement');
+  await db.prepare("UPDATE personal_connections SET sealed='broken'").run();
+  assert.equal((await call(run,'member',{...input,credential:latest})).status,409);
+  assert.ok((await call(path,'member',{action:'remove',provider,revision:latest})).ok);
+  assert.deepEqual(await view('member'),[]);
+});
+
+test('Без секрета нет записи ключа, без каталога нужно явное подтверждение',async t=>{
+  const path='/api/profile?view=connections';
+  const save={action:'save',revision:null,key:'test-only',provider:'Z.ai'};
+  const off=await setup(t);
+  assert.equal((await off.call(path,'member',save)).status,503);
+  const {call}=await setup(t,{env:{...env,AI_VAULT_KEY:'bc'.repeat(32)},network:async()=>new Response(null,{status:404})});
+  assert.deepEqual(await (await call(path,'member',save)).json(),{confirmSuggested:true});
+  assert.deepEqual((await (await call(path,'member')).json()).saved,[]);
+  assert.ok((await call(path,'member',{...save,acceptSuggested:true})).ok);
+  assert.equal((await (await call(path,'member')).json()).saved[0].suggested,true);
+});

@@ -1,3 +1,4 @@
+import { personalConnections } from './personal-connections.mjs';
 import { headers, json } from './http.mjs';
 import { changeStudioAccess, createStudio, getStudioAccess, initialStudioId, listStudios,
   memberChangedStructure, normalizeStudioEmail, studioAccessResponse, studioManagers, studioTaskAssignees,
@@ -40,6 +41,7 @@ export default {
           return json({ message: 'Ожидался JSON.' }, 415);
         }
       }
+      if (url.pathname==='/api/profile' && url.searchParams.get('view')==='connections') return await personalConnections(request,env,userId);
       if (url.pathname==='/api/profile') return await personalProfile(request,db,userId,env.STUDIO_GITHUB_PROFILE);
       if (url.pathname==='/api/studios') {
         if (request.method==='GET') return await listStudios(db,email,initialCreator);
@@ -82,7 +84,7 @@ export default {
           return json({people:await studioTaskAssignees(db,access,email,userId,false,true)});
         }
         if (view==='agents') return await agents(request,env,access,email,initialCreator,userId);
-        if (view==='assistant') return await assistant(request,env,access,email,initialCreator);
+        if (view==='assistant') return await assistant(request,env,access,email,initialCreator,userId);
       }
       if (url.pathname==='/api/workspace' && url.searchParams.get('view')==='task-comments') {
         return await taskComments(request,url,db,access,email,userId,initialCreator);

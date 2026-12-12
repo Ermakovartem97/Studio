@@ -1,3 +1,4 @@
+import { loadConnections } from './connections.js';
 import { agentsPanel } from './agents.js';
 import { $, esc, main, options } from './ui.js';
 import { appearanceControls, avatarContent, avatarControls, encodeAvatar, profileAppearance } from './appearance.js';
@@ -95,6 +96,7 @@ export function profilePage(modules,requestedPanel,fromSetup) {
   const appearance=appearanceFor(profile);
   if (canManageStudio() && (['modules','team'].includes(requestedPanel) ||
     fromSetup && ['details','appearance','settings'].includes(requestedPanel))) profilePanel=requestedPanel;
+  if (requestedPanel==='connections') profilePanel='connections';
   if (canWork() && requestedPanel==='agents') profilePanel='agents';
   if (!canWork() && profilePanel==='agents') profilePanel='details';
   const activePanel=studioAccess.archived?'team':!canManageStudio() && ['team','modules'].includes(profilePanel)?'details':profilePanel;
@@ -104,6 +106,7 @@ export function profilePage(modules,requestedPanel,fromSetup) {
     <div class="profile-layout">
       <nav class="profile-nav" aria-label="Разделы личного кабинета">
         ${studioAccess.archived?'':tab('details','Профиль','')+tab('appearance','Оформление','palette')+tab('settings','Настройки','sliders')}
+        ${studioAccess.archived?'':tab('connections','Подключения','plug')}
         ${canWork()?tab('agents','Мои агенты',''):''}
         ${canManageStudio()?tab('team','Команда',''):''}
         ${canManageStudio() && !studioAccess.archived?tab('modules','Модули','sliders'):''}
@@ -132,6 +135,7 @@ export function profilePage(modules,requestedPanel,fromSetup) {
         <label class="profile-setting profile-toggle"><span>Уменьшить анимацию</span><input type="checkbox" role="switch" name="reduceMotion" ${profile.reduceMotion?'checked':''}></label>
         ${studioAccess.role && document.documentElement.hasAttribute('data-guest-session')?deviceSettings():''}
       </section>
+      <section id="profile-connections" class="profile-panel" aria-label="Подключения" ${hidden('connections')}></section>
       ${canWork()?`<section class="profile-panel" id="profile-agents" aria-label="Мои агенты" ${hidden('agents')}>${agentsPanel(true)}</section>`:''}
       ${canManageStudio()?`<section class="profile-panel" id="profile-team" aria-label="Команда" ${hidden('team')}>${teamPanel()}</section>`:''}
       ${canManageStudio() && !studioAccess.archived?`<section class="profile-panel" id="profile-modules" aria-label="Модули" ${hidden('modules')}>${moduleSettingsPanel()}</section>`:''}
@@ -200,9 +204,12 @@ function showProfilePanel(form,panel) {
   profilePanel=panel;
   if (location.hash.endsWith('/setup')) {
     history.replaceState(null,'','#profile/'+panel+'/setup');
-  } else if (['modules','team','agents'].includes(panel) || /^#profile\/(modules|team|agents)$/.test(location.hash)) {
-    history.replaceState(null,'',['modules','team','agents'].includes(panel)?'#profile/'+panel:'#profile');
+  } else if (['modules','team','agents','connections'].includes(panel) || /^#profile\/(modules|team|agents|connections)$/.test(location.hash)) {
+    history.replaceState(null,'',['modules','team','agents','connections'].includes(panel)?'#profile/'+panel:'#profile');
   }
+  const connections=form.querySelector('#profile-connections');
+  if (panel==='connections') void loadConnections(connections);
+  else connections.replaceChildren();
   if (panel==='settings') {
     const select=form.elements.startPage;
     select.innerHTML=startPageOptions(enabledModules(),select.value);
@@ -219,7 +226,7 @@ export function bindProfile({refresh,renderRail}) {
   main.addEventListener('input',event=>{
     const input=event.target;
     const form=input.form;
-    if (form?.id!=='personal-profile' || input.matches('[data-avatar-file]') || input.closest('#profile-team,#profile-modules,#profile-agents')) return;
+    if (form?.id!=='personal-profile' || input.matches('[data-avatar-file]') || input.closest('#profile-team,#profile-modules,#profile-agents,#profile-connections')) return;
     if (input.dataset.colorPicker) form.elements[input.dataset.colorPicker].value=input.value.toUpperCase();
     updateProfilePreview(form);
   });
