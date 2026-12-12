@@ -50,7 +50,13 @@ async function studioAccessResponse(db,access,email) {
   return json(result);
 }
 
-async function studioTaskAssignees(db,access,email,userId,includeAppearance=false) {
+export async function studioPersonId(studio,email) {
+  const key=new TextEncoder().encode(studio+'\0'+email);
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',key)).slice(0,16),
+    byte=>byte.toString(16).padStart(2,'0')).join('');
+}
+
+async function studioTaskAssignees(db,access,email,userId,includeAppearance=false,editorsOnly=false) {
   const {results}=await db.prepare(`WITH team(email,role) AS (
     SELECT ?, 'creator' UNION ALL
     SELECT email,role FROM studio_members WHERE studio_id=? AND email<>?
@@ -65,11 +71,9 @@ async function studioTaskAssignees(db,access,email,userId,includeAppearance=fals
   LEFT JOIN personal_profiles p ON p.user_id=COALESCE(a.user_id,CASE WHEN team.email=? THEN ? END)
   WHERE team.email<>''`)
     .bind(access.creator,access.id,access.creator,Number(includeAppearance),email,userId).all();
-  const encoder=new TextEncoder();
-  return Promise.all(results.map(async member=>{
-    const key=encoder.encode(access.id+'\0'+member.email);
-    const id=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',key)).slice(0,16),
-      byte=>byte.toString(16).padStart(2,'0')).join('');
+  const members=editorsOnly?results.filter(row=>row.role!=='viewer' && row.email!==email):results;
+  return Promise.all(members.map(async member=>{
+    const id=await studioPersonId(access.id,member.email);
     const roleLabel={creator:'Создатель',admin:'Администратор',member:'Участник',viewer:'Наблюдатель'}[member.role];
     const person={id,name:member.name || roleLabel,self:member.email===email};
     if (includeAppearance) {

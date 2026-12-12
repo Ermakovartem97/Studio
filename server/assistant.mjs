@@ -1,20 +1,29 @@
 import { json } from './http.mjs';
-import { studioManagers, studioWriteAllowed, studioWriteParams } from './studio-access.mjs';
-import { connections } from './agents.mjs';
+import { studioWriteAllowed, studioWriteParams } from './studio-access.mjs';
+import { connections, endpoints, visibleAgents } from './agents.mjs';
 
 export async function generate(network,config,persona,prompt) {
-  const openai=config.provider==='OpenAI';
-  const url=openai?'https://api.openai.com/v1/chat/completions':'https://openrouter.ai/api/v1/chat/completions';
-  const messages=persona?[{role:'system',content:persona}]:[];
-  messages.push({role:'user',content:prompt});
+  const url=endpoints.get(config.provider);
+  if (!url) return null;
+  const claude=config.provider==='Claude';
+  const headers={'Content-Type':'application/json'};
+  const messages=[{role:'user',content:prompt}];
+  const body={model:config.model,messages,[config.provider==='OpenAI'?'max_completion_tokens':'max_tokens']:900};
+  if (claude) {
+    headers['x-api-key']=config.key;
+    headers['anthropic-version']='2023-06-01';
+    if (persona) body.system=persona;
+  } else {
+    headers.Authorization='Bearer '+config.key;
+    if (persona) messages.unshift({role:'system',content:persona});
+  }
   try {
-    const response=await network(url,{
-      method:'POST',redirect:'error',signal:AbortSignal.timeout(25000),
-      headers:{Authorization:'Bearer '+config.key,'Content-Type':'application/json'},
-      body:JSON.stringify({model:config.model,[openai?'max_completion_tokens':'max_tokens']:900,messages}),
-    });
+    const response=await network(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(25000),
+      headers,body:JSON.stringify(body)});
     if (response.ok) {
-      const answer=(await response.json()).choices?.[0]?.message?.content;
+      const result=await response.json();
+      const answer=claude?result.content?.filter(c=>c.type==='text').map(c=>c.text).join('\n'):
+        result.choices?.[0]?.message?.content;
       if (typeof answer==='string' && answer.trim()) return answer.slice(0,12000);
     }
   } catch { /* Do not log prompts, credentials or provider responses. */ }
@@ -24,11 +33,14 @@ export async function generate(network,config,persona,prompt) {
 export async function assistant(request,env,access,email,initialCreator) {
   if (access.role==='viewer' || access.hiddenModules.includes('tasks')) return json({message:'Нет доступа к помощнику.'},403);
   const input=request.method==='GET'?{}:await request.json().catch(()=>null);
-  const agent=input?.agent ? await env.DB.prepare(`SELECT * FROM studio_agents
-    WHERE studio_id=? AND id=? AND enabled=1 AND (managers_only=0 OR ?)`)
-    .bind(access.id,String(input.agent),Number(studioManagers.has(access.role))).first() : null;
-  if (input?.agent && (!agent || agent.revision!==input.revision)) return json({message:'Агент изменился или недоступен. Обнови список.'},409);
-  const config=connections(env,access.id).find(c=>c.alias===(agent?.connection ?? 'default'));
+  const agent=input?.agent ? (await visibleAgents(env.DB,access,email,String(input.agent)))[0] : null;
+  if (input?.agent && (!agent?.enabled || agent.revision!==input.revision)) return json({message:'Агент изменился или недоступен. Обнови список.'},409);
+  if (agent?.personal && (typeof input.key!=='string' || !/^[!-~]{1,2048}$/.test(input.key))) {
+    return json({message:'Введи свой API-ключ выбранного провайдера.'},400);
+  }
+  if (!agent?.personal && input?.key) return json({message:'Личный ключ не используется для подключений студии.'},400);
+  const config=agent?.personal ? {provider:agent.connection,model:agent.personalModel,key:input.key} :
+    connections(env,access.id).find(c=>c.alias===(agent?.connection ?? 'default'));
   if (!config) return json({message:'Подключение для этой студии ещё не настроено.'},503);
   if (request.method==='GET') return json({model:config.model});
   if (typeof input?.prompt!=='string' || !input.prompt.trim() || input.prompt.length>6000) {

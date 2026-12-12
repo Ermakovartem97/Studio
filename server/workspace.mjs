@@ -78,7 +78,10 @@ export default {
       if (url.pathname==='/api/workspace') {
         const view=url.searchParams.get('view');
         if (view==='history') return await history(request,db,access,email,initialCreator);
-        if (view==='agents') return await agents(request,env,access,email,initialCreator);
+        if (view==='agent-people' && request.method==='GET' && access.role!=='viewer') {
+          return json({people:await studioTaskAssignees(db,access,email,userId,false,true)});
+        }
+        if (view==='agents') return await agents(request,env,access,email,initialCreator,userId);
         if (view==='assistant') return await assistant(request,env,access,email,initialCreator);
       }
       if (url.pathname==='/api/workspace' && url.searchParams.get('view')==='task-comments') {

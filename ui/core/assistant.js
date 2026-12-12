@@ -1,6 +1,10 @@
 import { aiRequest } from './agents.js';
 import { button, disclosure, options } from './ui.js';
 
+// Deliberately never persist API keys in browser storage, user profiles or exports.
+const tabKeys=new Map();
+window.addEventListener('pagehide',()=>tabKeys.clear());
+
 export function assistantPanel(extra='',task=false) {
   return disclosure('ИИ-помощник',`
       <label>Кому поручить<select data-agent disabled></select></label>
@@ -9,6 +13,12 @@ export function assistantPanel(extra='',task=false) {
       ${extra}
       <label>Текст запроса<textarea maxlength="6000" rows="6" placeholder="Напиши, с чем помочь"></textarea></label>
       <p class="meta">Провайдер получит запрос и инструкции выбранного агента. Убери конфиденциальные данные. Ответ виден только тебе и не меняет студию.</p>
+      <div data-own-key hidden>
+        <label data-key-field>Твой API-ключ<input type="password" data-provider-key autocomplete="off" maxlength="2048" placeholder="Ключ провайдера"></label>
+        <label class="agent-check"><input type="checkbox" data-remember>Использовать в этой вкладке до перезагрузки</label>
+        ${button('Забыть ключ','','data-forget hidden','quiet')}
+        <p class="meta">Запрос оплачиваешь ты. Сервер Yatam передаст ключ провайдеру при отправке запроса. В базе ключ не сохраняется.</p>
+      </div>
       <div class="actions">${button('Отправить запрос','','data-send disabled','primary')}<span class="meta" data-model></span></div>
       <div role="status" class="day-answer"></div>
       ${task?button('В черновик комментария','','data-to-comment hidden'):''}`,{attributes:'data-assistant',description:task?'Получить предложение по задаче':'Спланировать день или подготовить сводку'});
@@ -37,29 +47,47 @@ export function bindAssistant(assistant,otherControls=[],form=null) {
 
   const agentSelect=panel.querySelector('[data-agent]');
   const instructions=panel.querySelector('[data-instructions]');
-  let selected,connection,busy=false;
+  const own=panel.querySelector('[data-own-key]');
+  const key=own.querySelector('[data-provider-key]');
+  key.onkeydown=event=>{ if (event.key==='Enter') event.preventDefault(); };
+  const remember=own.querySelector('[data-remember]');
+  const forget=own.querySelector('[data-forget]');
+  let selected,connection,keyId,busy=false;
+  function showKey() {
+    const saved=tabKeys.has(keyId);
+    own.hidden=!selected?.personal;
+    own.querySelector('[data-key-field]').hidden=saved;
+    remember.parentElement.hidden=saved;
+    forget.hidden=!saved;
+    key.value='';
+    remember.checked=false;
+  }
+  forget.onclick=()=>{ tabKeys.delete(keyId); showKey(); key.focus(); };
   async function loadAgents() {
-    if (!assistant.open || busy) return;
+    if (!assistant.open) { key.value=''; return; }
+    if (busy) return;
     connection=null;
     send.disabled=true;
     agentSelect.disabled=true;
     model.textContent='Проверяем подключения…';
     try {
-      const {agents,connections}=await aiRequest('agents');
+      const {agents,connections,self}=await aiRequest('agents');
       const available=agents.filter(a=>a.enabled);
-      const personal=connections.some(c=>c.alias==='default');
-      const entries=available.map(a=>[a.id,a.name]);
-      if (personal || !entries.length) entries.unshift(['','Личный помощник']);
+      const defaultAvailable=connections.some(c=>c.alias==='default');
+      const entries=available.map(a=>[a.id,a.name+' · '+(a.personal?(a.editable?'Мой':'Поделились'):'Студия')]);
+      if (defaultAvailable || !entries.length) entries.unshift(['','Помощник студии']);
       agentSelect.innerHTML=options(Object.fromEntries(entries),agentSelect.value);
       function choose() {
         selected=available.find(a=>a.id===agentSelect.value);
-        connection=connections.find(c=>c.alias===(selected?.connection || 'default'));
+        connection=selected?.personal?{provider:selected.connection,model:selected.personalModel}:connections.find(c=>c.alias===(selected?.connection || 'default'));
+        keyId=self+':'+connection?.provider;
+        showKey();
         instructions.textContent=selected?.persona || '';
         instructions.hidden=!selected;
         const report=panel.querySelector('[data-report]');
         report.hidden=!selected?.report;
         report.textContent=selected?.report ? 'Сводка · '+selected.lastDay+'\n'+selected.report : '';
-        model.textContent=connection?connection.provider+' · '+connection.model:'Нет подключения. Обратись к создателю студии.';
+        model.textContent=connection?connection.provider+' · '+connection.model:'Добавь личного агента в профиле → «Мои агенты» или обратись к создателю студии.';
         send.disabled=!connection;
       }
       agentSelect.onchange=choose;
@@ -72,15 +100,20 @@ export function bindAssistant(assistant,otherControls=[],form=null) {
   send.onclick=async()=>{
     if (!connection || busy) return;
     if (!prompt.value.trim()) return prompt.focus();
+    const token=selected?.personal ? tabKeys.get(keyId) || key.value.trim() : undefined;
+    if (selected?.personal && !token) { key.focus(); return; }
+    const keep=remember.checked;
+    key.value='';
     busy=true;
     if (copy) copy.hidden=true;
-    const controls=[...otherControls,prompt,agentSelect,send];
+    const controls=[...otherControls,prompt,agentSelect,send,forget,key,remember];
     controls.forEach(control=>control.disabled=true);
     answer.textContent='Готовлю ответ…';
-    const name=selected?.name || 'Личный помощник';
+    const name=selected?.name || 'Помощник студии';
     try {
       const result=await aiRequest('assistant',{model:connection.model,provider:connection.provider,
-        agent:selected?.id,revision:selected?.revision,prompt:prompt.value});
+        agent:selected?.id,revision:selected?.revision,prompt:prompt.value,key:token});
+      if (token && keep && panel.isConnected) { tabKeys.set(keyId,token); showKey(); }
       answer.textContent=name+'\n'+result.answer;
       if (copy) copy.hidden=false;
     } catch (error) { answer.textContent=error instanceof TypeError?'Нет связи со студией.':error.message; }

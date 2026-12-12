@@ -456,7 +456,7 @@ td:last-child,th:last-child,.forecast-table td:not(:first-child),.forecast-table
 .profile-panel > h2 { padding: 17px 18px 13px }
 .profile-identity { display: flex; align-items: center; gap: 14px; min-height: 102px; padding: 15px; border: 1px solid color-mix(in srgb,var(--cover-color) 25%,var(--line)); border-radius: var(--radius); overflow-wrap: anywhere }
 .profile-editor:has(#profile-settings:not([hidden])) > .profile-identity { display: none }
-.profile-editor:has(:is(#profile-team,#profile-modules):not([hidden])) > :is(.profile-identity,.profile-footer) { display: none }
+.profile-editor:has(:is(#profile-team,#profile-modules,#profile-agents):not([hidden])) > :is(.profile-identity,.profile-footer) { display: none }
 .widget-strip[hidden] { display: none }
 :root:not([data-studio-role=creator],[data-studio-role=admin]) [data-action=task-column],
 :root:not([data-studio-role=creator]) [data-action=clear-demo] { display: none }
@@ -949,3 +949,9 @@ dialog:has(.command-panel) { margin-top: min(15vh,110px); max-width: min(94vw,57
 .agent-persona { white-space:pre-wrap; overflow-wrap:anywhere; max-height:9em; overflow:auto; padding:9px 12px; background:var(--raised); border-left:2px solid var(--purple) }
 [data-agent-list] .studio-member-list { margin-bottom:10px }
 [data-agent-list] .meta { margin-bottom:8px }
+
+.agent-people:not([hidden]) { display:grid; gap:7px; padding:10px; background:var(--field); border-radius:8px; max-height:190px; overflow:auto }
+.agent-people label, [data-own-key] .agent-check:not([hidden]) { display:flex; align-items:center; gap:8px; font-size:.82rem }
+.agent-people input, [data-own-key] .agent-check input[type=checkbox] { width:16px; height:16px; min-height:0; accent-color:var(--purple) }
+[data-own-key]:not([hidden]) { display:grid; gap:8px; padding:10px; border:1px solid var(--line); border-radius:8px }
+[data-own-key] [hidden] { display:none }

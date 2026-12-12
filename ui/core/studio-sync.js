@@ -108,7 +108,7 @@ export function bindStudioSync(studioId,{render,refreshRail,renderWidgets}) {
       }
 
       if (changed) refreshRail();
-      if (['admin','creator'].includes(previous.role) && !canManageStudio() &&
+      if (privilegesChanged && (!canWork() || !canManageStudio()) &&
         (location.hash.startsWith('#profile') || location.hash.startsWith('#module-settings'))) render();
       if (visibilityChanged || privilegesChanged) $('[data-assistant]')?.removeAttribute('open');
       if (visibilityChanged && dialog.open && !openForm()) dialog.close();
@@ -158,7 +158,7 @@ export function bindStudioSync(studioId,{render,refreshRail,renderWidgets}) {
     const form=copy.closest('form') ?? inlineDraft();
     if (!form) return;
     const values=[...form.elements].filter(control=>
-      control.name && control.matches('select,textarea,input:not([type=hidden],[type=file])') &&
+      control.name && control.type!=='password' && control.matches('select,textarea,input:not([type=hidden],[type=file])') &&
       (!control.matches('[type=checkbox],[type=radio]') || control.checked))
       .map(control=>[(control.labels?.[0]?.textContent || control.name).trim(),control.value]);
     for (const row of form.querySelectorAll('[data-custom-field]')) {

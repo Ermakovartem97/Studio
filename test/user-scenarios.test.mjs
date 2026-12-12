@@ -464,3 +464,71 @@ test('Утренняя сводка запускается один раз, с �
   assert.ok((await access({action:'archive'})).ok);
   assert.equal((await call(path,'owner')).status,410);
 });
+
+test('Личный агент закрыт от руководителей, доступ отзывается, каждый платит своим ключом',async t=>{
+  const sent=[];
+  const {call,db,access}=await setup(t,{network:async(url,request)=>{
+    sent.push({url,headers:request.headers,body:JSON.parse(request.body)});
+    return Response.json({content:[{type:'text',text:'Готово'}]});
+  }});
+  const path='/api/workspace?studio=main&view=agents';
+  const catalog=async who=>(await (await call(path,who)).json());
+  const run=path.replace('agents','assistant');
+  const profile={revision:0,personal:true,name:'Только мой',connection:'Claude',personalModel:'example',
+    persona:'Проверяй текст',enabled:true,managersOnly:false};
+  assert.ok((await call(path,'member',profile)).ok);
+  const own=(await catalog('member')).agents[0];
+  const req={agent:own.id,revision:1,provider:'Claude',model:'example',prompt:'План',key:'test-key-1'};
+  for (const role of ['owner','admin']) {
+    assert.equal((await catalog(role)).agents.length,0);
+    assert.equal((await call(run,role,req)).status,409);
+    assert.equal((await call(path,role,{id:own.id,revision:1,remove:true})).status,409);
+    assert.equal((await call(path,role,{...profile,id:own.id,revision:1})).status,409);
+  }
+  assert.equal((await call(run,'member',{...req,key:undefined})).status,400);
+  assert.equal((await call(run,'member',{...req,provider:'Kimi'})).status,409);
+  assert.equal((await call(path,'member',{...profile,daily:true})).status,403);
+  assert.equal(sent.length,0);
+  assert.deepEqual(await (await call(run,'member',req)).json(),{answer:'Готово'});
+  const selected={...profile,id:own.id,revision:1,audience:[(await catalog('admin')).self]};
+  assert.ok((await call(path,'member',selected)).ok);
+  assert.equal((await catalog('owner')).agents.length,0);
+  assert.equal((await catalog('admin')).agents[0].editable,0);
+  assert.equal((await call(run,'admin',req)).status,409);
+  assert.ok((await call(run,'admin',{...req,revision:2,key:'test-key-2'})).ok);
+  assert.equal(sent[0].url,'https://api.anthropic.com/v1/messages');
+  assert.equal(sent[0].body.system,profile.persona);
+  assert.deepEqual(sent[0].body.messages,[{role:'user',content:req.prompt}]);
+  assert.deepEqual(sent.map(s=>s.headers['x-api-key']),['test-key-1','test-key-2']);
+  assert.ok(!JSON.stringify(await catalog('member')).includes('test-key'));
+  assert.ok(!JSON.stringify((await db.prepare('SELECT * FROM studio_agents').all()).results).includes('test-key'));
+  assert.ok((await call(path,'member',{...selected,revision:2,audience:[]})).ok);
+  assert.equal((await call(run,'admin',{...req,revision:3})).status,409);
+  assert.ok((await call(path,'member',{...profile,id:own.id,revision:3,shareTeam:true})).ok);
+  assert.equal((await catalog('owner')).agents.length,1);
+  assert.ok((await access({action:'revoke',email:'member@example.test'})).ok);
+  assert.equal((await catalog('owner')).agents.length,0);
+});
+
+test('Z.ai и Kimi используют фиксированные адреса, права на запуск проверяет сервер',async t=>{
+  const calls=[];
+  const {call}=await setup(t,{network:async(url,request)=>{
+    calls.push(url);
+    return Response.json({choices:[{message:{content:'Ответ'}}]});
+  }});
+  const path='/api/workspace?studio=main&view=agents';
+  for (const provider of ['Z.ai','Kimi','https://invalid.example']) {
+    const profile={revision:0,personal:true,name:provider,connection:provider,personalModel:'test',
+      persona:'Тест',enabled:true,managersOnly:false};
+    const save=await call(path,'owner',profile);
+    if (provider.startsWith('https')) { assert.equal(save.status,400); continue; }
+    assert.ok(save.ok);
+    const {agents}=await (await call(path)).json();
+    const agent=agents.find(a=>a.name===provider);
+    const input={agent:agent.id,revision:1,provider,model:'test',prompt:'Задача',key:'test-only'};
+    const run=path.replace('agents','assistant');
+    assert.equal((await call(run,'viewer',input)).status,403);
+    assert.ok((await call(run,'owner',input)).ok);
+  }
+  assert.deepEqual(calls,['https://api.z.ai/api/paas/v4/chat/completions','https://api.moonshot.ai/v1/chat/completions']);
+});
