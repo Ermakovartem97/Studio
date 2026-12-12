@@ -1,3 +1,4 @@
+import { dailyReports } from './daily.mjs';
 import worker from './workspace.mjs';
 import { getDatabase } from './vercel-db.mjs';
 import { activeSession, authRoute, issueSession, sessionGitHubProfile } from './vercel-auth.mjs';
@@ -22,6 +23,14 @@ export function createVercelHandler({env=process.env,database=getDatabase,networ
     try {
       if (sessionInfo && !ready) return json({provider:'github',ready:false});
       if (!ready) return json({message:'Развёртывание студии ещё настраивается.'},503);
+      if (url.pathname==='/api/health' && request.method==='GET' &&
+          (request.headers.has('Authorization') || request.headers.get('User-Agent')==='vercel-cron/1.0')) {
+        if (!env.CRON_SECRET && !request.headers.has('Authorization')) return json({scheduled:false});
+        if (!env.CRON_SECRET || request.headers.get('Authorization')!=='Bearer '+env.CRON_SECRET) {
+          return json({message:'Нет доступа к расписанию.'},401);
+        }
+        return await dailyReports(await database(env),env,network);
+      }
       if (url.pathname==='/api/auth/email') return await emailAuthRoute(request,origin,env,database,network,issueSession);
       const auth=await authRoute(request,url,origin,env,database,network);
       if (auth) return auth;
@@ -41,7 +50,7 @@ export function createVercelHandler({env=process.env,database=getDatabase,networ
       headers.set('oai-authenticated-user-email',session.email);
       const github=url.pathname==='/api/profile' && request.method==='GET'
         ? await sessionGitHubProfile(db,session,network) : undefined;
-      return worker.fetch(new Request(request,{headers}),{DB:db,STUDIO_EMPTY_START:true,STUDIO_GITHUB_PROFILE:github});
+      return worker.fetch(new Request(request,{headers}),{DB:db,network,cronReady:Boolean(env.CRON_SECRET),AI_CONNECTIONS:env.AI_CONNECTIONS, OPENROUTER_STUDIOS:env.OPENROUTER_STUDIOS,STUDIO_EMPTY_START:true,STUDIO_GITHUB_PROFILE:github});
     } catch (error) {
       // Avoid recording OAuth codes, cookies or provider connection strings.
       console.error('Studio request failed:',error.name);

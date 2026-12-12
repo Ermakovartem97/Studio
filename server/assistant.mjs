@@ -1,0 +1,48 @@
+import { json } from './http.mjs';
+import { studioManagers, studioWriteAllowed, studioWriteParams } from './studio-access.mjs';
+import { connections } from './agents.mjs';
+
+export async function generate(network,config,persona,prompt) {
+  const openai=config.provider==='OpenAI';
+  const url=openai?'https://api.openai.com/v1/chat/completions':'https://openrouter.ai/api/v1/chat/completions';
+  const messages=persona?[{role:'system',content:persona}]:[];
+  messages.push({role:'user',content:prompt});
+  try {
+    const response=await network(url,{
+      method:'POST',redirect:'error',signal:AbortSignal.timeout(25000),
+      headers:{Authorization:'Bearer '+config.key,'Content-Type':'application/json'},
+      body:JSON.stringify({model:config.model,[openai?'max_completion_tokens':'max_tokens']:900,messages}),
+    });
+    if (response.ok) {
+      const answer=(await response.json()).choices?.[0]?.message?.content;
+      if (typeof answer==='string' && answer.trim()) return answer.slice(0,12000);
+    }
+  } catch { /* Do not log prompts, credentials or provider responses. */ }
+  return null;
+}
+
+export async function assistant(request,env,access,email,initialCreator) {
+  if (access.role==='viewer' || access.hiddenModules.includes('tasks')) return json({message:'Нет доступа к помощнику.'},403);
+  const input=request.method==='GET'?{}:await request.json().catch(()=>null);
+  const agent=input?.agent ? await env.DB.prepare(`SELECT * FROM studio_agents
+    WHERE studio_id=? AND id=? AND enabled=1 AND (managers_only=0 OR ?)`)
+    .bind(access.id,String(input.agent),Number(studioManagers.has(access.role))).first() : null;
+  if (input?.agent && (!agent || agent.revision!==input.revision)) return json({message:'Агент изменился или недоступен. Обнови список.'},409);
+  const config=connections(env,access.id).find(c=>c.alias===(agent?.connection ?? 'default'));
+  if (!config) return json({message:'Подключение для этой студии ещё не настроено.'},503);
+  if (request.method==='GET') return json({model:config.model});
+  if (typeof input?.prompt!=='string' || !input.prompt.trim() || input.prompt.length>6000) {
+    return json({message:'Введи запрос до 6000 символов.'},400);
+  }
+  if (input.model!==config.model || input.provider!==config.provider) return json({message:'Подключение изменилось. Открой помощника заново.'},409);
+  const hour=Math.floor(Date.now()/3600000);
+  const quota=await env.DB.prepare(`INSERT INTO studio_ai_usage (studio_id,hour,requests)
+    SELECT ?,?,1 WHERE ${studioWriteAllowed}
+    ON CONFLICT(studio_id) DO UPDATE SET hour=excluded.hour,
+      requests=CASE WHEN hour=excluded.hour THEN requests+1 ELSE 1 END
+    WHERE hour<>excluded.hour OR requests<30`)
+    .bind(access.id,hour,...studioWriteParams(access,email,initialCreator)).run();
+  if (!quota.meta.changes) return json({message:'Проверь доступ или дождись следующего часа. Лимит студии — 30 запусков в час.'},429);
+  const answer=await generate(env.network,config,agent?.persona,input.prompt);
+  return answer ? json({answer}) : json({message:'Нет ответа от провайдера. Проверь модель, ключ и баланс.'},502);
+}

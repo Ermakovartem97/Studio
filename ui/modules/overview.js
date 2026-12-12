@@ -4,7 +4,7 @@ import { resolvedRecord } from '../core/relations.js';
 import { canManageStudio } from '../core/studio-access.js';
 import { ideaStage } from './ideas.js';
 import { actual, varianceText } from './finance.js';
-import { recentTasks } from './tasks.js';
+import { dayPanel, bindDay } from './day.js';
 import { isModuleEnabled } from '../core/modules.js';
 
 function financeSummary() {
@@ -28,7 +28,7 @@ function overview() {
   const header=heading('Обзор студии','',`<span class="overview-date">${esc(day)}</span>`,'studio-heading')
     + (data.demo ? `<div class="demo-strip"><span>Демо-данные</span><button class="text-btn" data-action="clear-demo">Начать с пустого пространства</button></div>` : '');
   const panels=[
-    isModuleEnabled('tasks') && card('На ближайшие 7 дней',recentTasks(),routeLink('Открыть задачи','tasks')),
+    isModuleEnabled('tasks') && card('Мой день',dayPanel(),routeLink('Открыть задачи','tasks')),
     isModuleEnabled('projects') && card('Следующие шаги проектов',milestones.length ? `<ul class="list home-list">${milestones.map(p=>`<li class="list-row"><div><button class="row-link" data-route="project/${esc(p.id)}">${esc(p.name)}</button>${p.next ? `<div class="meta">${esc(p.next)}</div>` : ''}</div>${p.due ? badge(dueText(p.due),p.due<localToday?'amber':'') : ''}</li>`).join('')}</ul>` : empty('Добавь следующий шаг в карточке проекта.'),routeLink('Все проекты','projects')),
     isModuleEnabled('finance') && financeSummary(),
     isModuleEnabled('ideas') && card('Идеи на проверке',tests.length ? `<ul class="list home-list">${tests.map(idea=>`<li class="list-row"><div><button class="row-link" data-action="idea-open" data-id="${esc(idea.id)}">${esc(idea.title)}</button><div class="meta">${esc(idea.test || 'Нужен способ проверки')}</div></div></li>`).join('')}</ul>` : empty('Идеи, которые вы проверяете сейчас, появятся здесь.'),routeLink('Банк идей','ideas')),
@@ -37,4 +37,4 @@ function overview() {
     (canManageStudio() ? routeLink('Настроить модули','profile/modules') : '');
   return header + `<div class="home-workspace">${panels.join('')}</div>`;
 }
-export default {id:'overview', title:'Обзор', icon:'▦', render:overview};
+export default {id:'overview', title:'Обзор', icon:'▦', render:overview,afterRender:bindDay};

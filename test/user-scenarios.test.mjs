@@ -17,12 +17,12 @@ const idea={id:'idea',title:'Форма заявки',description:'Собрат�
 const savedProfile={name:'Марина',role:'Дизайнер',bio:'',accent:'violet',startPage:'tasks',
   reduceMotion:true,searchShortcut:true,theme:'terminal'};
 
-async function setup(t) {
+async function setup(t,options={}) {
   const client=createClient({url:'file::memory:'});
   t.after(()=>client.close());
   await migrate(client);
   const db=workerDatabase(client);
-  const handle=createVercelHandler({env,database:async()=>db});
+  const handle=createVercelHandler({env,database:async()=>db,...options});
   const identities={};
   for (const role of ['owner','admin','member','viewer','stranger']) {
     const email=role+'@example.test', id='email:'+role;
@@ -335,3 +335,132 @@ const scenarios=[
 ];
 
 for (const [name,run] of scenarios) test(name,async t=>run(await setup(t)));
+
+test('Версии изолированы, восстанавливают обсуждение и не затирают параллельную запись',async t=>{
+  const {call,write,workspace,db,access}=await setup(t);
+  const versions='/api/workspace?studio=main&view=history';
+  const thread='/api/workspace?studio=main&view=task-comments&task=task';
+  assert.equal((await write({...empty(),tasks:[task]},0,['tasks'])).status,200);
+  assert.ok((await call(thread,'member',{clientId:randomUUID(),body:'Обсудить'})).ok);
+  assert.ok((await write(empty(),1,['tasks'])).ok);
+  const restore={revision:2,restore:1};
+  for (const role of ['viewer','member','stranger']) {
+    assert.equal((await call(versions,role)).status,403);
+    assert.equal((await call(versions,role,restore)).status,403);
+  }
+  assert.ok((await call(versions,'admin',restore)).ok);
+  assert.equal((await call(versions,'owner',restore)).status,409);
+  assert.equal((await (await call(thread)).json()).comments[0].body,'Обсудить');
+  assert.equal((await (await workspace()).json()).data.tasks[0].title,task.title);
+  assert.ok((await call(versions,'owner',{revision:3,restore:2})).ok);
+  for (let i=4;i<25;i++) assert.ok((await write({...empty(),ideas:[{...idea,title:String(i)}]},i,['ideas'])).ok);
+  const {versions:rows}=await (await call(versions)).json();
+  assert.equal(rows.length,22);
+  assert.equal(rows.at(-2).revision,5);
+  assert.equal(rows.at(-1).revision,1);
+  assert.ok(rows.at(-1).backupDay);
+  assert.deepEqual(rows[0].modules,['ideas']);
+  assert.ok((await call(versions,'owner',{revision:25,restore:5})).ok);
+  const {name}=await (await access()).json();
+  await access({action:'archive'});
+  assert.equal((await call(versions)).status,410);
+  assert.ok((await access({action:'purge',confirmName:name})).ok);
+  for (const table of ['studio_history','studio_removed_comments']) {
+    assert.equal((await db.prepare(`SELECT count(*) AS n FROM ${table}`).first()).n,0);
+  }
+});
+
+test('Размер сохранения измеряется в байтах UTF-8',async t=>{
+  const {write}=await setup(t);
+  const large=n=>({...empty(),ideas:[{...idea,description:'я'.repeat(n)}]});
+  assert.equal((await write(large(1100000),0,['ideas'])).status,200);
+  assert.equal((await write(large(1800000),1,['ideas'])).status,413);
+});
+
+test('OpenRouter получает только показанный текст и фиксированную модель по явной команде',async t=>{
+  const model='example/model';
+  const sent=[];
+  const {call}=await setup(t,{env:{...env,OPENROUTER_STUDIOS:JSON.stringify({main:{key:'test-only',model}})},
+    network:async(url,request)=>{
+      sent.push(JSON.parse(request.body));
+      return Response.json({choices:[{message:{content:'Ответ'}}]});
+    }});
+  const path='/api/workspace?studio=main&view=assistant';
+  const prompt='План';
+  assert.deepEqual(await (await call(path)).json(),{model});
+  assert.equal((await call(path,'viewer',{provider:'OpenRouter',model,prompt})).status,403);
+  assert.equal((await call(path,'member',{model:'different',prompt})).status,409);
+  assert.equal(sent.length,0);
+  assert.deepEqual(await (await call(path,'member',{provider:'OpenRouter',model,prompt})).json(),{answer:'Ответ'});
+  assert.deepEqual(sent,[{model,max_tokens:900,messages:[{role:'user',content:prompt}]}]);
+  for (let i=1;i<30;i++) assert.ok((await call(path,'member',{provider:'OpenRouter',model,prompt})).ok);
+  assert.equal((await call(path,'owner',{provider:'OpenRouter',model,prompt})).status,429);
+});
+
+test('Права агента, пауза, изоляция студий и проверка версии перед запуском',async t=>{
+  const sent=[];
+  const provider='OpenAI',model='test-model';
+  const {call}=await setup(t,{env:{...env,AI_CONNECTIONS:JSON.stringify({main:{review:{provider,model,key:'test-private-key'}}})},
+    network:async(url,request)=>{
+      sent.push({url,...JSON.parse(request.body)});
+      return Response.json({choices:[{message:{content:'Ответ агента'}}]});
+    }});
+  const path='/api/workspace?studio=main&view=agents';
+  const run=path.replace('agents','assistant');
+  const profile={revision:0,name:'Маша',connection:'review',persona:'Проверь UX',enabled:true,managersOnly:true};
+  assert.equal((await call(path,'member',profile)).status,403);
+  assert.equal((await call(path,'viewer')).status,403);
+  assert.ok((await call(path,'owner',profile)).ok);
+  const catalog=await (await call(path)).json();
+  assert.ok(!JSON.stringify(catalog).includes('test-private-key'));
+  const {id,revision}=catalog.agents[0];
+  const prompt='Посмотри поля';
+  const input={agent:id,revision,provider,model,prompt};
+  assert.deepEqual((await (await call(path,'member')).json()).agents,[]);
+  assert.equal((await call(run,'member',input)).status,409);
+  assert.equal((await call(run,'member',{provider,model,prompt})).status,503);
+  assert.equal((await call(run,'owner',{...input,provider:'OpenRouter'})).status,409);
+  const other=randomUUID();
+  await call('/api/studios','owner',{id:other,name:'Другая'});
+  assert.equal((await call(run.replace('main',other),'owner',input)).status,409);
+  assert.equal(sent.length,0);
+  assert.ok((await call(run,'admin',input)).ok);
+  assert.deepEqual(sent[0].messages,[{role:'system',content:profile.persona},{role:'user',content:prompt}]);
+  assert.equal(sent[0].url,'https://api.openai.com/v1/chat/completions');
+  const change={...profile,id,revision,managersOnly:false};
+  assert.ok((await call(path,'admin',change)).ok);
+  assert.equal((await call(path,'owner',change)).status,409);
+  assert.equal((await call(run,'member',input)).status,409);
+  assert.ok((await call(run,'member',{...input,revision:2})).ok);
+  assert.ok((await call(path,'owner',{...change,revision:2,enabled:false})).ok);
+  assert.equal((await call(run,'member',{...input,revision:3})).status,409);
+  assert.equal(sent.length,2);
+  assert.ok((await call(path,'admin',{id,revision:3,remove:true})).ok);
+  assert.deepEqual((await (await call(path)).json()).agents,[]);
+});
+
+test('Утренняя сводка запускается один раз, с разрешения создателя и без лишних данных',async t=>{
+  const sent=[];
+  const {call,write,access}=await setup(t,{env:{...env,CRON_SECRET:'test-cron',
+    OPENROUTER_STUDIOS:JSON.stringify({main:{key:'test-key',model:'test-model'}})},
+    network:async(url,request)=>{
+      sent.push(JSON.parse(request.body).messages[1].content);
+      return Response.json({choices:[{message:{content:'План команды'}}]});
+    }});
+  const path='/api/workspace?studio=main&view=agents';
+  const profile={revision:0,name:'Лена',connection:'default',persona:'План',enabled:true,managersOnly:false,daily:true};
+  const run=()=>call('/api/health','none',undefined,'GET',{Authorization:'Bearer test-cron'});
+  assert.equal((await call('/api/health','none',undefined,'GET',{Authorization:'Bearer wrong'})).status,401);
+  assert.equal((await call(path,'admin',profile)).status,403);
+  assert.ok((await call(path,'owner',profile)).ok);
+  assert.equal((await call(path,'owner',profile)).status,409);
+  assert.ok((await write({...empty(),tasks:[{...task,description:'private-note'},
+    {...task,id:'done',title:'private-done',stage:'done'}]},0,['tasks'])).ok);
+  await Promise.all([run(),run()]);
+  assert.equal(sent.length,1);
+  assert.ok(sent[0].includes(task.title));
+  assert.ok(!sent[0].includes('private') && !sent[0].includes(task.owner));
+  assert.equal((await (await call(path,'member')).json()).agents[0].report,'План команды');
+  assert.ok((await access({action:'archive'})).ok);
+  assert.equal((await call(path,'owner')).status,410);
+});

@@ -1,5 +1,6 @@
+import { assistantPanel, bindAssistant } from '../core/assistant.js';
 import { data, lookup, persist, report, saving } from '../core/store.js';
-import { badge, button, dialog, dueText, empty, esc, field, heading, localToday, main, options, uid, upcoming } from '../core/ui.js';
+import { badge, button, dialog, dueText, empty, esc, field, heading, localToday, main, options, uid } from '../core/ui.js';
 import { projectOptions, projectTitle } from './projects.js';
 import { viewState } from '../workspace/state.js';
 import { render } from '../core/navigation.js';
@@ -44,10 +45,30 @@ function assignTaskNumbers(workspace) {
   workspace.nextTaskNumber=next;
 }
 
-function recentTasks() {
-  const horizon=upcoming(7);
-  const rows = data.tasks.map(task=>resolvedRecord('tasks',task)).filter(t=>!isDone(t) && t.due && t.due<=horizon).sort((a,b)=>a.due.localeCompare(b.due)).slice(0,5);
-  return rows.length ? `<ul class="list home-list">${rows.map(t => `<li class="list-row">${doneColumn() ? `<button type="button" class="task-toggle" data-action="finish" data-id="${esc(t.id)}" aria-label="Завершить задачу ${esc(t.title)}" title="Завершить задачу"></button>` : ''}<div><button class="row-link" data-action="task" data-id="${esc(t.id)}">${esc(t.title)}</button><div class="meta">${esc(projectTitle(t.project))}${t.owner ? ' · '+esc(t.owner) : ''}</div></div>${badge(dueText(t.due),t.due<localToday?'amber':'')}</li>`).join('')}</ul>` : empty('На ближайшие семь дней нет задач со сроком.');
+function focusTasks(personId) {
+  const rank=t=>t.due && t.due<localToday ? 0 : t.due===localToday ? 1 :
+    t.priority==='high' ? 2 : t.priority==='low' ? 4 : 3;
+  return data.tasks.map(task=>resolvedRecord('tasks',task))
+    .filter(t=>!isDone(t) && (!personId || t.assigneeId===personId))
+    .sort((a,b)=>rank(a)-rank(b) || (a.due || '9999').localeCompare(b.due || '9999'));
+}
+
+function recentTasks(rows) {
+  if (!rows.length) return empty('Открытых задач нет.');
+  const finish=canWork() && doneColumn();
+  return `<ul class="list home-list">${rows.slice(0,5).map(t=>{
+    const overdue=t.due && t.due<localToday;
+    const today=t.due===localToday;
+    const important=t.priority==='high';
+    const prefix=overdue?'Просрочено · ':important?'Важно · ':'';
+    return `<li class="list-row">
+      ${finish?`<button type="button" class="task-toggle" data-action="finish" data-id="${esc(t.id)}"
+        aria-label="Завершить задачу ${esc(t.title)}" title="Завершить задачу"></button>`:''}
+      <div><button class="row-link" data-action="task" data-id="${esc(t.id)}">${esc(t.title)}</button>
+        <div class="meta">${esc(projectTitle(t.project))}${t.owner?' · '+esc(t.owner):''}</div></div>
+      ${badge(today?'Сегодня':prefix+dueText(t.due),overdue || today || important?'amber':'')}
+    </li>`;
+  }).join('')}</ul>`;
 }
 function tasksPage() {
   return heading('Задачи','',button('＋ Задача','task',`data-project="${esc(viewState.taskFilter)}"`,'primary'))+taskBoard();
@@ -285,6 +306,7 @@ function openTaskDialog(task,project,stage) {
         </div>
       </details>
       ${task.id ? recordLinksPanel('tasks',task.id) : ''}
+      ${task.id && canWork() ? assistantPanel('',true) : ''}
       ${task.id ? taskDiscussion() : ''}
     </div>
     <p class="dialog-error task-modal-error" role="alert" hidden></p>
@@ -301,6 +323,8 @@ function openTaskDialog(task,project,stage) {
   void bindAssigneeField(form);
   bindTaskSubtasks(form);
   bindTaskDiscussion(form,dialog);
+  const assistant=form.querySelector('[data-assistant]');
+  if (assistant) bindAssistant(assistant,[],form);
   if (isEdit) form.elements.title.addEventListener('input',()=>{
     form.querySelector('#dialog-title').textContent=form.elements.title.value.trim() || 'Задача';
   });
@@ -465,7 +489,7 @@ document.addEventListener('pointerup',async event=>{
   }
 });
 
-export { assignTaskNumbers, defaultColumns, doneColumn, openColumnDialog, openTaskDialog, recentTasks, saveColumn, setTaskStage, suppressTaskClickUntil, taskResults, taskScope };
+export { assignTaskNumbers, defaultColumns, doneColumn, openColumnDialog, openTaskDialog, focusTasks, recentTasks, saveColumn, setTaskStage, suppressTaskClickUntil, taskResults, taskScope };
 
 export default {
   id:'tasks', title:'Задачи', icon:'☑', render:tasksPage,

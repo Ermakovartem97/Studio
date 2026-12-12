@@ -927,3 +927,25 @@ dialog:has(.command-panel) { margin-top: min(15vh,110px); max-width: min(94vw,57
 .github-activity-meta code { padding:1px 5px; border:1px solid var(--line); border-radius:4px; background:var(--raised) }
 .github-activity-row .badge { flex:none; white-space:nowrap }
 @media (max-width:760px) { .github-activity-grid { grid-template-columns:1fr } }
+
+.day-switch { display:flex; align-items:center; gap:4px; margin:4px 0 10px }
+.day-switch button { background:transparent; color:var(--muted); border:1px solid transparent; border-radius:7px; padding:5px 10px; font-size:.8rem }
+.day-switch button:hover { background:var(--hover) }
+.day-switch button[aria-pressed=true] { color:var(--purple); background:var(--lav); border-color:var(--line-strong) }
+.day-switch span { margin-left:auto }
+[data-assistant], [data-versions] { margin-top:12px }
+[data-assistant] .disclosure-body, .day-options { display:grid; gap:10px }
+.day-options { grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)) }
+.day-options label, .day-options select { min-width:0; width:100% }
+[data-assistant] textarea { resize:vertical; line-height:1.55 }
+.day-answer { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.6; font-size:.88rem; max-height:45vh; overflow:auto }
+.day-answer:empty { display:none }
+.history-list { max-height:320px; overflow:auto; margin:12px 0 0; scrollbar-width:thin }
+.history-list .meta { overflow-wrap:anywhere }
+
+.agent-fields { display:grid; gap:10px; min-width:0 }
+.agent-fields select, [data-agent] { max-width:100%; min-width:0; width:100% }
+.agent-fields textarea { resize:vertical; line-height:1.55 }
+.agent-persona { white-space:pre-wrap; overflow-wrap:anywhere; max-height:9em; overflow:auto; padding:9px 12px; background:var(--raised); border-left:2px solid var(--purple) }
+[data-agent-list] .studio-member-list { margin-bottom:10px }
+[data-agent-list] .meta { margin-bottom:8px }

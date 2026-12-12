@@ -3,6 +3,9 @@ import { changeStudioAccess, createStudio, getStudioAccess, initialStudioId, lis
   memberChangedStructure, normalizeStudioEmail, studioAccessResponse, studioManagers, studioTaskAssignees,
   studioWriteAllowed, studioWriteParams, workspaceModulesAllowed } from './studio-access.mjs';
 import { personalProfile } from './studio-profile.mjs';
+import { history, workspaceLimit } from './history.mjs';
+import { agents } from './agents.mjs';
+import { assistant } from './assistant.mjs';
 import { taskComments } from './task-comments.mjs';
 import { validRelationData } from '../ui/core/relation-data.js';
 import { changedWorkspaceModules } from '../ui/core/workspace-scope.js';
@@ -72,6 +75,12 @@ export default {
         return json({message:'Студия удалена.'},410);
       }
       if (request.method==='PUT' && access.role==='viewer') return json({message:'У тебя доступ только на просмотр.'},403);
+      if (url.pathname==='/api/workspace') {
+        const view=url.searchParams.get('view');
+        if (view==='history') return await history(request,db,access,email,initialCreator);
+        if (view==='agents') return await agents(request,env,access,email,initialCreator);
+        if (view==='assistant') return await assistant(request,env,access,email,initialCreator);
+      }
       if (url.pathname==='/api/workspace' && url.searchParams.get('view')==='task-comments') {
         return await taskComments(request,url,db,access,email,userId,initialCreator);
       }
@@ -89,7 +98,7 @@ export default {
         return json(row ? { revision: row.revision, data: JSON.parse(row.payload) } : { revision: 0, data: null });
       }
       const body = await request.text();
-      if (body.length > 1000000) return json({ message: 'Достигнут лимит данных рабочего пространства.' }, 413);
+      if (new TextEncoder().encode(body).length > workspaceLimit) return json({ message: 'Сохранение превышает 3,5 МБ. Сократи объём данных и повтори.' }, 413);
       let input;
       try { input = JSON.parse(body); } catch { return json({ message: 'Неверный формат данных.' }, 400); }
       const { revision, data, scope } = input ?? {};
@@ -140,11 +149,12 @@ export default {
         }
       }
       const payload = JSON.stringify(data);
+      const info=JSON.stringify({at:Date.now(),author:email,modules:changed});
       const allowed=studioWriteParams(access,email,initialCreator);
       const activeModules=[studioId,scope===undefined?1:0,JSON.stringify(scopes)];
       const result = revision === 0
-        ? await db.prepare(`INSERT OR IGNORE INTO studio_workspaces SELECT ?, 1, ? WHERE ${studioWriteAllowed} AND ${workspaceModulesAllowed}`).bind(studioId,payload,...allowed,...activeModules).run()
-        : await db.prepare(`UPDATE studio_workspaces SET revision = revision + 1, payload = ? WHERE studio_id = ? AND revision = ? AND ${studioWriteAllowed} AND ${workspaceModulesAllowed}`).bind(payload,studioId,revision,...allowed,...activeModules).run();
+        ? await db.prepare(`INSERT OR IGNORE INTO studio_workspaces (studio_id, revision, payload, change_info) SELECT ?, 1, ?, ? WHERE ${studioWriteAllowed} AND ${workspaceModulesAllowed}`).bind(studioId,payload,info,...allowed,...activeModules).run()
+        : await db.prepare(`UPDATE studio_workspaces SET revision = revision + 1, payload = ?, change_info = ? WHERE studio_id = ? AND revision = ? AND ${studioWriteAllowed} AND ${workspaceModulesAllowed}`).bind(payload,info,studioId,revision,...allowed,...activeModules).run();
       if (!result.meta.changes) {
         const latest=await getStudioAccess(db,studioId,email,initialCreator);
         if (!latest.role || latest.role==='viewer' || latest.archived) return json({message:'Доступ к редактированию изменился.'},403);
@@ -154,7 +164,7 @@ export default {
       }
       return json({ revision: revision + 1 });
     } catch (error) {
-      console.error(error);
+      console.error('Workspace request failed:',error.name);
       return json({ message: 'Хранилище временно недоступно.' }, 503);
     }
   },

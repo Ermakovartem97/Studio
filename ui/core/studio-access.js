@@ -1,3 +1,5 @@
+import { agentsPanel, bindAgents } from './agents.js';
+import { historyPanel, bindHistory } from './history.js';
 import { button, disclosure, esc, options } from './ui.js';
 import { confirmStudioPurge, openStudioDirectory, roleNames, selectedStudioLink, studioEndpoint, updateDirectoryStudio } from './studio-directory.js';
 import { teamInvitationsPanel } from './invitations.js';
@@ -83,6 +85,8 @@ export function teamPanel() {
     </dl>`)}
   </section>
   ${document.documentElement.dataset.hosting==='vercel'?teamInvitationsPanel():''}
+  ${agentsPanel()}
+  ${historyPanel()}
   ${studioAccess.role==='creator'?`<section class="studio-team-section">${disclosure('Удалить студию',
     `<p class="meta">Архивную студию можно восстановить из списка «Все студии».</p>
     ${button('Перенести в архив','','data-team-action="archive"','danger')}`,
@@ -91,6 +95,8 @@ export function teamPanel() {
 }
 
 export function bindStudioTeam(main,render) {
+  bindHistory(main);
+  bindAgents(main);
   let busy=false;
   async function save(change,control) {
     if (busy) return;
